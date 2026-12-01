@@ -29,7 +29,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
-const BAN = '1.4';
+const BAN = '1.5';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -496,6 +496,7 @@ function caiNutLink() {
 
 function themNutLink(chiFile) {
   if (typeof chiFile !== 'string') chiFile = '';                  // trình kích hoạt truyền vào đối tượng sự kiện
+  if (chiFile) { const k = nutLinkMotFile(chiFile); Logger.log(chiFile + ': ' + k); return [k]; }
   const bo = docBang(fileCauHinh(false).getSheetByName(TAB_BO));
   const daXem = {}, kq = [];
   bo.forEach(r => {
@@ -536,7 +537,8 @@ function nutLinkMotFile(id) {
     const v = o(r, cL), f = String(v.formattedValue || '').trim();
     const u = /^https?:\/\//.test(f) ? f : (v.hyperlink && /^https?:\/\//.test(v.hyperlink) ? v.hyperlink : '');
     if (!u) continue;
-    if (daCo && ((o(r, cL + 1).userEnteredValue || {}).formulaValue)) continue;   // đã có nút
+    const cuG = String((o(r, cL + 2).userEnteredValue || {}).formulaValue || '');
+    if (daCo && ((o(r, cL + 1).userEnteredValue || {}).formulaValue) && cuG.indexOf('ENCODEURL') < 0) continue;   // đã có nút (bản mới)
     ds.push([r, u, f !== u]);
   }
   if (daCo && !ds.length) return 'đã có nút, không có dòng mới';
@@ -557,7 +559,7 @@ function nutLinkMotFile(id) {
   const L = cotChu(cL), T = cT >= 0 ? cotChu(cT) : '';
   const congThuc = (r, s) => [
     '=IF(' + L + r + '="";"";HYPERLINK(' + L + r + ';"▶ Mở Phiếu bài tập"))',
-    '=IF(' + L + r + '="";"";HYPERLINK("' + TRANG_CHEP + '?u="&ENCODEURL(' + L + r + ')&"&t="&ENCODEURL(' + (T ? T + r : '""') + ');"📋 Sao chép link"))'
+    '=IF(' + L + r + '="";"";HYPERLINK("' + TRANG_CHEP + '?u="&' + L + r + ';"📋 Sao chép link"))'
   ].map(x => s === ';' ? x : x.replace(/;/g, s));
   const nut = (f, nen, chu) => ({ userEnteredValue: { formulaValue: f }, userEnteredFormat: { backgroundColorStyle: { rgbColor: nen }, horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', wrapStrategy: 'CLIP',
     textFormat: { fontSize: 11, bold: true, underline: false, foregroundColorStyle: { rgbColor: chu } } } });
@@ -585,3 +587,6 @@ function nutLinkMotFile(id) {
   const la = ds.filter(d => !/^https:\/\/((phieubaitaponline|toan5online)\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(d[1])).length;   // trang chép link chỉ nhận 2 kiểu này
   return (daCo ? 'thêm nút ' : 'tạo nút ') + ds.length + ' dòng' + (ds.some(d => d[2]) ? ' (sửa ' + ds.filter(d => d[2]).length + ' ô link về dạng chữ)' : '') + (la ? ' – ' + la + ' link tên miền lạ' : '');
 }
+
+// File DÙNG THỬ (không nằm trong "Các bộ"): sửa/điền nút ở trang Link bài tập
+function nutLinkDungThu() { themNutLink('1mHbf0nS8DeCVGgmeQuAPWKH2qGlW22cf90AKW-iK49M'); }
