@@ -100,6 +100,10 @@ VIEWS.danhsach = {
     const st = Q.students[R.sk];
     return { lop: R.sk ? R.sk.split('|')[0] : R.lopRaw, ten: st ? st.ten : hienTen(this.tenNhieu(R)), an: !!R.thu };
   },
+  diem(R) {           // độ tin của 1 cách viết
+    const ts = Object.keys(R.ten), t = this.tenNhieu(R);
+    return R.n + 2 * ts.length + (coDau(t) ? 2 : 0) + (ts.some(x => x.trim() === hienTen(x)) ? 1 : 0) - (/\s\S\s|\b\S{1,2}\b\s*$/.test(t.trim()) ? 1 : 0);
+  },
   tenNhieu(R) { return Object.keys(R.ten).sort((a, b) => R.ten[b] - R.ten[a] || (coDau(b) - coDau(a)))[0]; },
   loi(R) {            // các lỗi gõ nhận ra được
     const o = [], ts = Object.keys(R.ten);
@@ -134,8 +138,8 @@ VIEWS.danhsach = {
       if (X === R || X.thu) return;
       const tx = this.tenNhieu(X), kx = khongDau(chuanTen(tx));
       let v = kx === k0 ? ((R.lopRaw !== lop || (coDau(tx) && !coDau(tenGo))) ? 1 : 0) : giongNhau(chuanTen(tenGo), chuanTen(tx));
-      if (kx !== k0 && X.n < R.n) v = 0;   // gộp về cách viết có nhiều lượt hơn
-      if (v > bd || (v === bd && X.n > bn)) { bd = v; best = tx; bn = X.n; }
+      if (kx !== k0 && this.diem(X) <= this.diem(R)) v = 0;   // chỉ gộp về cách viết "đáng tin" hơn (nhiều lượt, nhiều cách gõ trùng, có dấu, viết hoa đúng)
+      if (v > bd || (v === bd && this.diem(X) > bn)) { bd = v; best = tx; bn = this.diem(X); }
     });
     if (best && bd >= 0.999) return { lop: lop, ten: hienTen(best), ly: R.lopRaw !== lop ? 'Lớp gõ sai – cùng tên ở lớp ' + lop : 'Cùng tên, lấy bản có dấu', tin: 1 };
     if (best && bd >= 0.86) return { lop: lop, ten: hienTen(best), ly: 'Gần giống "' + hienTen(best) + '" – cô xem có phải cùng 1 em không', tin: Math.min(bd, 0.95) };
