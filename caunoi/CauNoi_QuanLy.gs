@@ -15,7 +15,7 @@
  * Sửa mã: Lưu → Triển khai → Quản lý → bút chì → Phiên bản mới → Triển khai (link /exec giữ nguyên).
  *
  * Bản 1.3 (01/12/2026) – GHIM 3 TRANG QUAN TRỌNG trong file báo cáo của các cô (việc ghi DUY NHẤT vào file báo cáo):
- *   file báo cáo tạo trang bài mới chèn ngay sau trang đầu → đẩy Thống kê, Tổng hợp xuống giữa. Cứ 10 phút, hàm sapTrang
+ *   file báo cáo tạo trang bài mới chèn ngay sau trang đầu → đẩy Thống kê, Tổng hợp xuống giữa. Cứ 15 phút, hàm sapTrang
  *   xếp lại: Thống kê · Tổng hợp · Link bài tập (tô màu) ở đầu → các trang bài theo đúng thứ tự trang "Link bài tập"
  *   → Các lần làm → Hàng đợi. Chỉ đổi vị trí + màu thẻ trang, không đụng dữ liệu. Cài: chọn hàm caiSapTrang → Chạy (1 lần).
  */
@@ -386,10 +386,10 @@ const TRANG_DAU = [['Thống kê', { red: 1, green: 0.8, blue: 0 }], ['Tổng h�
 const TRANG_CUOI = [['Các lần làm', { red: 0.6, green: 0.5, blue: 0.95 }], ['Hàng đợi', { red: 0.7, green: 0.7, blue: 0.7 }]];
 const KY_DE = { GK1: 1, CK1: 2, GK2: 3, CK2: 4, CN: 4 };
 
-// Cài 1 lần: chạy ngay + hẹn chạy mỗi 10 phút
+// Cài 1 lần: chạy ngay + hẹn chạy mỗi 15 phút
 function caiSapTrang() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'sapTrang') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('sapTrang').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('sapTrang').timeBased().everyMinutes(15).create();   // tài khoản Gmail thường: trình kích hoạt tối đa 90 phút chạy/ngày → 15 phút/lần (~30 s/lần)
   sapTrang();
 }
 
@@ -402,7 +402,7 @@ function sapTrang() {
     const id = String(r[5] || '').trim();
     if (!id || daXem[id] || String(r[6]).toUpperCase() === 'FALSE') return;
     daXem[id] = 1;
-    if (Object.keys(daXem).length > 1) Utilities.sleep(900);   // hạn mức Sheets ~60 lượt đọc/phút dùng chung với trang web → rải ra
+    if (Object.keys(daXem).length > 1) Utilities.sleep(300);   // hạn mức Sheets ~60 lượt đọc/phút dùng chung với trang web → rải ra
     try { doi += sapTrangMotFile(id); } catch (err) { loi++; Logger.log(id + ': ' + err); }
   });
   Logger.log('Đã xếp lại ' + doi + ' file; lỗi ' + loi);
