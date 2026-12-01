@@ -29,7 +29,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
-const BAN = '1.5';
+const BAN = '1.6';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -484,7 +484,7 @@ function khoaDe(t) {
 }
 
 // ======================= NÚT "MỞ PHIẾU BÀI TẬP" + "SAO CHÉP LINK" Ở TRANG "LINK BÀI TẬP" (bản 1.4, 01/12/2026) =======================
-// Chèn 2 cột ngay sau cột link: "Làm bài" = HYPERLINK(link;"▶ Mở Phiếu bài tập"), "Gửi cho lớp" = HYPERLINK(trang chép link;"📋 Sao chép link").
+// Chèn 1 cột ngay sau cột link: "Làm bài" = HYPERLINK(link;"▶ Mở Phiếu bài tập") (cột "Gửi cho lớp" đã bỏ từ 1.6).
 // Cột link chữ giữ nguyên (là nguồn) nhưng ẨN. Tìm cột theo CHỮ tiêu đề (3 kiểu trang Link). Chạy lại nhiều lần không sao:
 // file đã có nút thì chỉ điền nút cho dòng link mới thêm. caiNutLink: chạy ngay + hẹn chạy lại mỗi đêm (2–3 giờ sáng).
 const TRANG_CHEP = 'https://phieubaitaponline.github.io/quanly/chep/';
@@ -537,20 +537,18 @@ function nutLinkMotFile(id) {
     const v = o(r, cL), f = String(v.formattedValue || '').trim();
     const u = /^https?:\/\//.test(f) ? f : (v.hyperlink && /^https?:\/\//.test(v.hyperlink) ? v.hyperlink : '');
     if (!u) continue;
-    const cuG = String((o(r, cL + 2).userEnteredValue || {}).formulaValue || '');
-    if (daCo && ((o(r, cL + 1).userEnteredValue || {}).formulaValue) && cuG.indexOf('ENCODEURL') < 0) continue;   // đã có nút (bản mới)
+    if (daCo && ((o(r, cL + 1).userEnteredValue || {}).formulaValue)) continue;   // đã có nút
     ds.push([r, u, f !== u]);
   }
   if (daCo && !ds.length) return 'đã có nút, không có dòng mới';
   const sid = sp.sheetId, yc = [];
   if (!daCo) {
-    yc.push({ insertDimension: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 1, endIndex: cL + 3 }, inheritFromBefore: true } });
-    yc.push({ updateCells: { start: { sheetId: sid, rowIndex: hd, columnIndex: cL + 1 }, rows: [{ values: [{ userEnteredValue: { stringValue: 'Làm bài' } }, { userEnteredValue: { stringValue: 'Gửi cho lớp' } }] }], fields: 'userEnteredValue' } });
+    yc.push({ insertDimension: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 1, endIndex: cL + 2 }, inheritFromBefore: true } });
+    yc.push({ updateCells: { start: { sheetId: sid, rowIndex: hd, columnIndex: cL + 1 }, rows: [{ values: [{ userEnteredValue: { stringValue: 'Làm bài' } }] }], fields: 'userEnteredValue' } });
     yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 1, endIndex: cL + 2 }, properties: { pixelSize: 185 }, fields: 'pixelSize' } });
-    yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 2, endIndex: cL + 3 }, properties: { pixelSize: 165 }, fields: 'pixelSize' } });
     yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL, endIndex: cL + 1 }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } });
     const cK = h.findIndex(x => /^Trang kết quả/i.test(x));      // ghi chú đầu trang nói "cột F" → đổi theo cột mới
-    if (cK > cL && hd > 0) yc.push({ findReplace: { find: 'cột ' + cotChu(cK), replacement: 'cột ' + cotChu(cK + 2), matchCase: true,
+    if (cK > cL && hd > 0) yc.push({ findReplace: { find: 'cột ' + cotChu(cK), replacement: 'cột ' + cotChu(cK + 1), matchCase: true,
       range: { sheetId: sid, startRowIndex: 0, endRowIndex: hd, startColumnIndex: 0, endColumnIndex: 26 } } });
     const rongTen = cT >= 0 && g.columnMetadata && g.columnMetadata[cT] ? g.columnMetadata[cT].pixelSize : 0;
     if (rongTen > 420) yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cT, endIndex: cT + 1 }, properties: { pixelSize: 360 }, fields: 'pixelSize' } });
@@ -567,8 +565,7 @@ function nutLinkMotFile(id) {
   const ghiNut = s => ds.map(d => {
     const f = congThuc(d[0] + 1, s);
     return { updateCells: { start: { sheetId: sid, rowIndex: d[0], columnIndex: cL + 1 }, rows: [{ values: [
-      nut(f[0], { red: 0.42, green: 0.306, blue: 0.902 }, { red: 1, green: 1, blue: 1 }),
-      nut(f[1], { red: 0.937, green: 0.918, blue: 1 }, { red: 0.294, green: 0.196, blue: 0.722 })] }], fields: TRUONG } };
+      nut(f[0], { red: 0.42, green: 0.306, blue: 0.902 }, { red: 1, green: 1, blue: 1 })] }], fields: TRUONG } };
   });
   ds.forEach(d => {
     if (d[2]) yc.push({ updateCells: { start: { sheetId: sid, rowIndex: d[0], columnIndex: cL }, rows: [{ values: [{ userEnteredValue: { stringValue: d[1] } }] }], fields: 'userEnteredValue' } });
@@ -590,3 +587,40 @@ function nutLinkMotFile(id) {
 
 // File DÙNG THỬ (không nằm trong "Các bộ"): sửa/điền nút ở trang Link bài tập
 function nutLinkDungThu() { themNutLink('1mHbf0nS8DeCVGgmeQuAPWKH2qGlW22cf90AKW-iK49M'); }
+
+// ======================= BỎ NÚT "SAO CHÉP LINK" (bản 1.6, 01/12/2026 – người dùng: "bỏ tính năng sao chép đi") =======================
+function boNutChep(chiFile) {
+  if (typeof chiFile !== 'string') chiFile = '';
+  const ids = chiFile ? [chiFile] : ['1mHbf0nS8DeCVGgmeQuAPWKH2qGlW22cf90AKW-iK49M'];   // file dùng thử + mọi file "Các bộ"
+  if (!chiFile) { const daXem = {}; docBang(fileCauHinh(false).getSheetByName(TAB_BO)).forEach(r => { const id = String(r[5] || '').trim(); if (id && !daXem[id] && String(r[6]).toUpperCase() !== 'FALSE') { daXem[id] = 1; ids.push(id); } }); }
+  const kq = [];
+  ids.forEach((id, i) => {
+    if (i) Utilities.sleep(1500);
+    try {
+      const meta = Sheets.Spreadsheets.get(id, { fields: 'sheets(properties(sheetId,title))' });
+      const sp = meta.sheets.map(s => s.properties).find(p => nfc(p.title) === 'Link bài tập');
+      if (!sp) { kq.push(id + ': không có trang Link'); return; }
+      const v = Sheets.Spreadsheets.Values.get(id, "'" + sp.title.replace(/'/g, "''") + "'!A1:Z10").values || [];
+      let hd = -1, cG = -1, cK = -1;
+      v.forEach((r, j) => { const h = (r || []).map(x => nfc(x).trim()); const g = h.indexOf('Gửi cho lớp'); if (hd < 0 && g >= 0) { hd = j; cG = g; cK = h.findIndex(x => /^Trang kết quả/i.test(x)); } });
+      if (cG < 0) { kq.push(id + ': không có cột Gửi cho lớp'); return; }
+      const yc = [{ deleteDimension: { range: { sheetId: sp.sheetId, dimension: 'COLUMNS', startIndex: cG, endIndex: cG + 1 } } }];
+      if (cK > cG && hd > 0) yc.push({ findReplace: { find: 'cột ' + cotChu(cK), replacement: 'cột ' + cotChu(cK - 1), matchCase: true,
+        range: { sheetId: sp.sheetId, startRowIndex: 0, endRowIndex: hd, startColumnIndex: 0, endColumnIndex: 26 } } });
+      Sheets.Spreadsheets.batchUpdate({ requests: yc }, id);
+      kq.push(id + ': đã bỏ cột ' + cotChu(cG));
+    } catch (err) { kq.push(id + ': LỖI ' + err); }
+  });
+  Logger.log(kq.join('\n'));
+  return kq;
+}
+
+// Bỏ nút sao chép riêng cho 10 file cô Quỳnh (người dùng: "bỏ của cô quỳnh trước")
+function boNutChepQuynh() {
+  const kq = [];
+  docBang(fileCauHinh(false).getSheetByName(TAB_BO)).filter(r => r[0] === 'ngonhuquynh').forEach((r, i) => {
+    if (i) Utilities.sleep(1500);
+    kq.push(r[1] + ' → ' + boNutChep(String(r[5]).trim()).join(' '));
+  });
+  Logger.log(kq.join('\n'));
+}
