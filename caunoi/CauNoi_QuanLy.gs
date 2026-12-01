@@ -402,6 +402,7 @@ function sapTrang() {
     const id = String(r[5] || '').trim();
     if (!id || daXem[id] || String(r[6]).toUpperCase() === 'FALSE') return;
     daXem[id] = 1;
+    if (Object.keys(daXem).length > 1) Utilities.sleep(900);   // hạn mức Sheets ~60 lượt đọc/phút dùng chung với trang web → rải ra
     try { doi += sapTrangMotFile(id); } catch (err) { loi++; Logger.log(id + ': ' + err); }
   });
   Logger.log('Đã xếp lại ' + doi + ' file; lỗi ' + loi);
@@ -413,11 +414,18 @@ function sapTrangMotFile(id) {
   ds.sort((a, b) => (a.index || 0) - (b.index || 0));
   const theoTen = {}; ds.forEach(p => { theoTen[nfc(p.title)] = p; });
   // thứ tự bài theo trang "Link bài tập"
-  let thuTu = {};
+  // thứ tự bài theo trang "Link bài tập" – nhớ 6 giờ (đỡ tốn lượt đọc; trang bài mới chưa có trong bộ nhớ thì đọc lại)
+  const cache = CacheService.getScriptCache(), kc = 'lk_' + id;
+  let thuTu = null;
+  try { thuTu = JSON.parse(cache.get(kc) || 'null'); } catch (err) { }
   const link = theoTen['Link bài tập'];
-  if (link) {
-    try { thuTu = thuTuLink(Sheets.Spreadsheets.Values.get(id, "'" + link.title.replace(/'/g, "''") + "'!A1:L600").values || []); } catch (err) { }
+  const thieu = !thuTu || ds.some(p => thuTu[nfc(p.title)] == null && KHONG_PHAI_BAI.indexOf(nfc(p.title)) < 0 && !thuTu['__' + nfc(p.title)]);
+  if (link && thieu) {
+    thuTu = thuTuLink(Sheets.Spreadsheets.Values.get(id, "'" + link.title.replace(/'/g, "''") + "'!A1:L600").values || []);
+    ds.forEach(p => { if (thuTu[nfc(p.title)] == null) thuTu['__' + nfc(p.title)] = 1; });   // trang lạ đã biết: khỏi đọc lại
+    try { cache.put(kc, JSON.stringify(thuTu), 21600); } catch (err) { }
   }
+  thuTu = thuTu || {};
   const dau = TRANG_DAU.map(x => theoTen[x[0]]).filter(Boolean);
   const cuoi = TRANG_CUOI.map(x => theoTen[x[0]]).filter(Boolean);
   const daXep = dau.concat(cuoi).map(p => p.sheetId);
