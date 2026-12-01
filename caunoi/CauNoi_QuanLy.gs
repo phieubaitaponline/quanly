@@ -13,6 +13,11 @@
  *   Triển khai → Tùy chọn triển khai mới → Ứng dụng web → Thực thi: Tôi → Truy cập: Bất kỳ ai → Triển khai → chép link /exec
  *   vào cấu hình trang web (app/cauhinh.js: API).
  * Sửa mã: Lưu → Triển khai → Quản lý → bút chì → Phiên bản mới → Triển khai (link /exec giữ nguyên).
+ *
+ * Bản 1.3 (01/12/2026) – GHIM 3 TRANG QUAN TRỌNG trong file báo cáo của các cô (việc ghi DUY NHẤT vào file báo cáo):
+ *   file báo cáo tạo trang bài mới chèn ngay sau trang đầu → đẩy Thống kê, Tổng hợp xuống giữa. Cứ 10 phút, hàm sapTrang
+ *   xếp lại: Thống kê · Tổng hợp · Link bài tập (tô màu) ở đầu → các trang bài theo đúng thứ tự trang "Link bài tập"
+ *   → Các lần làm → Hàng đợi. Chỉ đổi vị trí + màu thẻ trang, không đụng dữ liệu. Cài: chọn hàm caiSapTrang → Chạy (1 lần).
  */
 const FILE_QUAN_LY = '__FILE_QUAN_LY__';      // file quản lý các cô (chỉ đọc)
 const LINK_WEB = 'https://phieubaitaponline.github.io/quanly/';           // + <mã cô>/
@@ -24,7 +29,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
-const BAN = '1.2';
+const BAN = '1.3';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -372,4 +377,100 @@ function out(obj) {
 // Chạy tay để xem mã quản lý + link của các cô (Nhật ký thực thi)
 function xemMaQuanLy() {
   docBang(fileCauHinh(false).getSheetByName(TAB_GV)).forEach(r => Logger.log(r[1] + ' | ' + r[4] + ' | mã: ' + r[3]));
+}
+
+
+// ======================= GHIM 3 TRANG QUAN TRỌNG (bản 1.3) =======================
+// Chỉ đổi VỊ TRÍ + MÀU THẺ trang trong file báo cáo, không đọc/ghi ô dữ liệu nào ngoài trang "Link bài tập" (chỉ đọc).
+const TRANG_DAU = [['Thống kê', { red: 1, green: 0.8, blue: 0 }], ['Tổng hợp', { red: 0.2, green: 0.66, blue: 0.33 }], ['Link bài tập', { red: 1, green: 0.5, blue: 0.1 }]];
+const TRANG_CUOI = [['Các lần làm', { red: 0.6, green: 0.5, blue: 0.95 }], ['Hàng đợi', { red: 0.7, green: 0.7, blue: 0.7 }]];
+const KY_DE = { GK1: 1, CK1: 2, GK2: 3, CK2: 4, CN: 4 };
+
+// Cài 1 lần: chạy ngay + hẹn chạy mỗi 10 phút
+function caiSapTrang() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'sapTrang') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sapTrang').timeBased().everyMinutes(10).create();
+  sapTrang();
+}
+
+// Xếp lại mọi file báo cáo đang bật (trang "Các bộ"); file nào đã đúng thứ tự thì không ghi gì.
+function sapTrang() {
+  const bo = docBang(fileCauHinh(false).getSheetByName(TAB_BO));
+  const daXem = {};
+  let doi = 0, loi = 0;
+  bo.forEach(r => {
+    const id = String(r[5] || '').trim();
+    if (!id || daXem[id] || String(r[6]).toUpperCase() === 'FALSE') return;
+    daXem[id] = 1;
+    try { doi += sapTrangMotFile(id); } catch (err) { loi++; Logger.log(id + ': ' + err); }
+  });
+  Logger.log('Đã xếp lại ' + doi + ' file; lỗi ' + loi);
+  return doi;
+}
+
+function sapTrangMotFile(id) {
+  const ds = Sheets.Spreadsheets.get(id, { fields: 'sheets.properties(sheetId,title,index,tabColorStyle)' }).sheets.map(s => s.properties);
+  ds.sort((a, b) => (a.index || 0) - (b.index || 0));
+  const theoTen = {}; ds.forEach(p => { theoTen[nfc(p.title)] = p; });
+  // thứ tự bài theo trang "Link bài tập"
+  let thuTu = {};
+  const link = theoTen['Link bài tập'];
+  if (link) {
+    try { thuTu = thuTuLink(Sheets.Spreadsheets.Values.get(id, "'" + link.title.replace(/'/g, "''") + "'!A1:L600").values || []); } catch (err) { }
+  }
+  const dau = TRANG_DAU.map(x => theoTen[x[0]]).filter(Boolean);
+  const cuoi = TRANG_CUOI.map(x => theoTen[x[0]]).filter(Boolean);
+  const daXep = dau.concat(cuoi).map(p => p.sheetId);
+  const bai = ds.filter(p => daXep.indexOf(p.sheetId) < 0).sort((a, b) => soSanhBai(nfc(a.title), nfc(b.title), thuTu));
+  const muon = dau.concat(bai, cuoi);
+
+  const yc = [];
+  const hienTai = ds.map(p => p.sheetId);
+  muon.forEach((p, i) => {
+    if (hienTai[i] === p.sheetId) return;
+    // đưa trang về vị trí i (luôn dời sang trái vì các vị trí trước đã đúng) – mô phỏng để biết vị trí hiện tại
+    hienTai.splice(hienTai.indexOf(p.sheetId), 1); hienTai.splice(i, 0, p.sheetId);
+    yc.push({ updateSheetProperties: { properties: { sheetId: p.sheetId, index: i }, fields: 'index' } });
+  });
+  TRANG_DAU.concat(TRANG_CUOI).forEach(x => {
+    const p = theoTen[x[0]]; if (!p) return;
+    const c = ((p.tabColorStyle || {}).rgbColor) || {};
+    const giong = ['red', 'green', 'blue'].every(k => Math.abs((c[k] || 0) - (x[1][k] || 0)) < 0.02);
+    if (!giong) yc.push({ updateSheetProperties: { properties: { sheetId: p.sheetId, tabColorStyle: { rgbColor: x[1] } }, fields: 'tabColorStyle' } });
+  });
+  if (!yc.length) return 0;
+  Sheets.Spreadsheets.batchUpdate({ requests: yc }, id);
+  return 1;
+}
+
+// Trang "Link bài tập" → { tên trang: thứ tự }. Tìm dòng tiêu đề như docBo (file mới và file cũ).
+function thuTuLink(lk) {
+  const kq = {};
+  let hd = -1;
+  for (let i = 0; i < Math.min(lk.length, 10); i++) { const r = (lk[i] || []).map(nfc); if (r.some(x => /^Link/i.test(x)) && r.some(x => /^(Trang kết quả|Tên bài)/i.test(x))) { hd = i; break; } }
+  if (hd < 0) return kq;
+  const h = lk[hd].map(nfc), cLink = h.findIndex(x => /^Link/i.test(x)), cTab = h.findIndex(x => /^Trang kết quả/i.test(x));
+  let n = 0;
+  lk.slice(hd + 1).forEach(r => {
+    const tab = cTab >= 0 ? nfc(r[cTab] || '').trim() : tabTuLink(cLink >= 0 ? r[cLink] : '');
+    if (tab && kq[tab] == null) kq[tab] = n++;
+  });
+  return kq;
+}
+
+// Trang có trong "Link bài tập" xếp theo đó; trang khác (bản cũ, bản sao…) xếp sau: bài trước, đề sau (GK1 → CK1 → GK2 → CN), số tăng dần.
+function soSanhBai(a, b, thuTu) {
+  const ta = thuTu[a], tb = thuTu[b];
+  if (ta != null || tb != null) {
+    if (ta == null) return 1;
+    if (tb == null) return -1;
+    return ta - tb;
+  }
+  const kyA = khoaDe(a), kyB = khoaDe(b);
+  if (kyA !== kyB) return kyA - kyB;
+  return a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' });
+}
+function khoaDe(t) {
+  const m = t.match(/_(GK1|CK1|GK2|CK2|CN)/i);
+  return m ? KY_DE[m[1].toUpperCase()] : 0;
 }
