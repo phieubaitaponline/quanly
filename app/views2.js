@@ -137,7 +137,7 @@ VIEWS.cauhoi = {
     if (arg) { const k = decodeURIComponent(arg); const L = Q.lessons[k]; if (L) { Q.f.bo = L.bo; Q.f.bai = k; luuLoc(); } }
     const sets = Q.sets.filter(s => s.data);
     if (!Q.f.bo || !sets.find(s => s.ma === Q.f.bo)) Q.f.bo = (sets[0] || {}).ma || '';
-    const all = Q.att.filter(x => !x.thu && x.bo === Q.f.bo && x.nop && x.ans);
+    const all = Q.att.filter(x => !x.thu && x.bo === Q.f.bo && x.nop && x.ans && (!Q.f.lop || x.lop === Q.f.lop));
     if (!Q.f.bai || !Q.lessons[Q.f.bai] || Q.lessons[Q.f.bai].bo !== Q.f.bo) {
       const dem = {}; all.forEach(x => dem[x.L.key] = (dem[x.L.key] || 0) + 1);
       Q.f.bai = Object.keys(dem).sort((a, b) => dem[b] - dem[a])[0] || '';
