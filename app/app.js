@@ -1,5 +1,6 @@
 /* Khởi động: đăng nhập, khung trang, chuyển màn hình */
 'use strict';
+const LINK_DAT_HANG = window.LINK_DAT_HANG || 'https://phieubaitaponline.github.io/#mua';
 const MENU = [
   ['Báo cáo'], ['tongquan'], ['ketqua'], ['lop'], ['hocsinh'], ['cauhoi'],
   ['Quản lý'], ['danhsach'], ['giaobai'], ['nhanxet'], ['link']
@@ -22,7 +23,8 @@ function veDangNhap(loi) {
     <p>Xem kết quả học sinh, báo cáo lớp, xuất PDF/Word và nhắc phụ huynh.</p>
     <label for="lg-k">Mã quản lý của cô</label><input id="lg-k" type="password" autocomplete="current-password" placeholder="Nhập mã quản lý" autofocus>
     <label class="remember"><input type="checkbox" id="lg-nho" checked> Ghi nhớ trên máy này</label>
-    <button class="btn primary big" id="lg-b">Vào trang quản lý</button><div class="err" id="lg-e">${esc(loi || '')}</div></form></div>`;
+    <button class="btn primary big" id="lg-b">Vào trang quản lý</button><div class="err" id="lg-e">${esc(loi || '')}</div>
+    <p class="login-dh">Chưa có bộ phiếu? <a href="${LINK_DAT_HANG}" target="_blank" rel="noopener">🛒 Đặt hàng tại đây</a></p></form></div>`;
   $('#lg').onsubmit = e => { e.preventDefault(); const k = $('#lg-k').value.trim(); if (k) dangNhap(k, false); };
 }
 
@@ -51,16 +53,16 @@ async function dangNhap(k, tuDong) {
 
 function veKhung() {
   document.body.innerHTML = `
-  <div class="mtop"><button class="menu" id="m-open" aria-label="Mở menu">☰</button><b id="m-title"></b></div>
+  <div class="mtop"><button class="menu" id="m-open" aria-label="Mở menu">☰</button><b id="m-title"></b><a class="btn sm dathang" href="${LINK_DAT_HANG}" target="_blank" rel="noopener">🛒 Đặt hàng</a></div>
   <div class="app">
     <aside class="side" id="side">
       <div class="who"><b>${esc(Q.info.ten)}</b><span>${esc(Q.info.truong || '')}</span><br><span>${Q.sets.length} bộ: ${esc(Q.sets.map(s => s.mon).join(', '))}</span></div>
       <nav class="nav">${MENU.map(m => m.length === 1 && !VIEWS[m[0]] ? `<div class="grp">${esc(m[0])}</div>` : `<a href="#${m[0]}" data-v="${m[0]}"><span class="ic">${VIEWS[m[0]].ic}</span>${esc(VIEWS[m[0]].ten)}</a>`).join('')}</nav>
-      <div class="foot"><div id="capnhat"></div><div class="actions" style="margin-top:8px"><button class="btn sm" id="lam-moi">⟳ Làm mới</button><button class="btn sm" id="thoat">Thoát</button></div></div>
+      <div class="foot"><a class="btn dathang side-dh" href="${LINK_DAT_HANG}" target="_blank" rel="noopener">🛒 Đặt thêm bộ phiếu</a><div id="capnhat"></div><div class="actions" style="margin-top:8px"><button class="btn sm" id="lam-moi">⟳ Làm mới</button><button class="btn sm" id="thoat">Thoát</button></div></div>
     </aside>
     <main class="main">
       <div class="topbar"><div><h2 id="v-title"></h2><div class="sub" id="v-sub"></div></div>
-        <div class="actions" id="v-exp"><button class="btn" id="x-pdf">⬇ PDF</button><button class="btn" id="x-word">⬇ Word</button><button class="btn" id="x-xls">⬇ Excel</button></div></div>
+        <div class="actions"><div class="actions" id="v-exp"><button class="btn" id="x-pdf">⬇ PDF</button><button class="btn" id="x-word">⬇ Word</button><button class="btn" id="x-xls">⬇ Excel</button></div><a class="btn dathang top-dh" href="${LINK_DAT_HANG}" target="_blank" rel="noopener" title="Mở trang bán hàng để đặt thêm bộ phiếu">🛒 Đặt hàng</a></div></div>
       <div id="v-top"></div><div id="v-body"></div><div id="v-extra"></div>
     </main>
   </div>

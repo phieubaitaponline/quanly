@@ -191,3 +191,11 @@ textarea.edit,[contenteditable].edit{width:100%;min-height:90px;border:1.5px das
   table.t{min-width:620px}
   .modal{padding:16px}
 }
+
+.btn.dathang{background:#ff7a1a;border-color:#ff7a1a;color:#fff}
+.btn.dathang:hover{background:#e8640a;border-color:#e8640a;color:#fff}
+.side-dh{width:100%;margin-bottom:10px}
+.mtop .dathang{display:none}
+.login-dh{margin:14px 0 0;text-align:center;font-size:14px}
+.login-dh a{color:#e8640a;font-weight:700;text-decoration:none}
+@media (max-width:900px){.mtop .dathang{display:inline-flex}.top-dh{display:none}}
