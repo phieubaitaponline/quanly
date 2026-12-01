@@ -43,7 +43,12 @@
     goi.textContent = 'Link không hợp lệ. Vui lòng mở lại từ file báo cáo.'; goi.className = 'goi loi';
     return;
   }
-  if (t) { document.getElementById('ten').textContent = t; document.title = 'Sao chép link – ' + t; }
+  // môn – lớp suy từ link: …/dungthu/toan1-ck1de1/ → "Toán 1"
+  var MON = { toan: 'Toán', tiengviet: 'Tiếng Việt', tienganh: 'Tiếng Anh', nguvan: 'Ngữ văn', khtn: 'Khoa học tự nhiên', vatli: 'Vật lí',
+    hoahoc: 'Hoá học', sinhhoc: 'Sinh học', khoahoc: 'Khoa học', lsdl: 'Lịch sử và Địa lí', tinhoc: 'Tin học', congnghe: 'Công nghệ' };
+  var m = u.match(/\/([a-z]+)(\d+)-[^\/]*\/?$/i), mon = m && MON[m[1].toLowerCase()] ? MON[m[1].toLowerCase()] + ' ' + m[2] : '';
+  var tieuDe = mon && t.indexOf(mon) !== 0 ? mon + (t ? ' – ' + t : '') : (t || mon);
+  if (tieuDe) { document.getElementById('ten').textContent = tieuDe; document.title = 'Sao chép link – ' + tieuDe; }
   hop.value = u; mo.href = u;
   function daChep() {
     nut.textContent = '✓ Đã sao chép'; nut.classList.add('xong');
