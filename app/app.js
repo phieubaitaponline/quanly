@@ -31,7 +31,9 @@ async function dangNhap(k, tuDong) {
   try {
     const j = await apiGet({ act: 'vao', gv: Q.gv, k: k });
     if (!j.ok) throw new Error(j.loi || 'Mã quản lý chưa đúng.');
-    Q.k = k; Q.info = j.gv; Q.sets = j.bo; Q.luu = j.luu;
+    Q.k = k; Q.info = j.gv; Q.luu = j.luu;
+    const thuTuMon = m => /^Toán/.test(m) ? 0 : /^Tiếng Việt/.test(m) ? 1 : /^Tiếng Anh/.test(m) ? 2 : 3;
+    Q.sets = j.bo.slice().sort((a, b) => (parseInt((a.mon.match(/\d+/) || [99])[0]) - parseInt((b.mon.match(/\d+/) || [99])[0])) || thuTuMon(a.mon) - thuTuMon(b.mon) || a.mon.localeCompare(b.mon, 'vi'));
     ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'].forEach(x => Q.luu[x] = Q.luu[x] || {});
     try { if (tuDong || $('#lg-nho').checked) localStorage.setItem('ql_k_' + Q.gv, k); } catch (e) { }
     if (location.hash.indexOf('k=') >= 0) history.replaceState(null, '', location.pathname + location.search);

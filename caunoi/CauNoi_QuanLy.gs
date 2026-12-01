@@ -259,14 +259,7 @@ function docBo(b, moi) {
       String(r[10] || 'Đã nộp') === 'Đang làm' ? 0 : 1, so(r[11]), id, so(r[13]) || 1,
       ct ? ct.muc[0] : '', ct ? ct.muc[1] : '', ct ? ct.muc[2] : '', ct ? ct.ans : '']);
   });
-  // lượt chỉ có ở trang bài (hiếm)
-  Object.keys(chiTiet).forEach(id => {
-    if (daCo[id]) return;
-    const ct = chiTiet[id], r = ct.row, h = ct.h, g = k => r[h.indexOf(k)];
-    luot.push([ngay(r[0]), String(r[1] || ''), String(r[2] || ''), ct.tab, so(g('Điểm (thang 10)')), so(g('Số câu đúng')), so(g('Đúng ngay lần 1')),
-      so(g('Tổng số câu')), giay(r[7]), String(g('Trạng thái') || '') === 'Đang làm' ? 0 : 1, ct.ans.replace(/-/g, '').length, id,
-      so(g('Lần làm')) || 1, ct.muc[0], ct.muc[1], ct.muc[2], ct.ans]);
-  });
+  // Lượt chỉ còn ở trang bài mà không có ở Tổng hợp = lượt thử đã bị xoá khỏi Tổng hợp → bỏ qua (Tổng hợp là chuẩn).
 
   const s = JSON.stringify({ ok: true, bo: b.ma, ten: ss.getName(), bai: bai, luot: luot,
     luc: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', "yyyy-MM-dd'T'HH:mm:ss") });
@@ -285,7 +278,12 @@ function docNhieuTrang(ss, fileId, tabs) {
         const r = Sheets.Spreadsheets.Values.batchGetByDataFilter({
           dataFilters: phan.map(t => ({ a1Range: q(t) })), valueRenderOption: 'FORMATTED_VALUE', majorDimension: 'ROWS'
         }, fileId);
-        (r.valueRanges || []).forEach((vr, j) => { kq[phan[j]] = (vr.valueRange && vr.valueRange.values) || []; });
+        (r.valueRanges || []).forEach((vr, j) => {   // ghép theo TÊN TRANG trả về (thứ tự trả về không chắc trùng thứ tự hỏi)
+          const rg = (vr.valueRange && vr.valueRange.range) || (vr.dataFilters && vr.dataFilters[0] && vr.dataFilters[0].a1Range) || '';
+          let ten = rg.replace(/![^!]*$/, '');
+          if (/^'.*'$/.test(ten)) ten = ten.slice(1, -1).replace(/''/g, "'");
+          kq[phan.indexOf(ten) >= 0 ? ten : phan[j]] = (vr.valueRange && vr.valueRange.values) || [];
+        });
       }
       return kq;
     }
