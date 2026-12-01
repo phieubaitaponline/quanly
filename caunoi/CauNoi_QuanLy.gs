@@ -1,0 +1,355 @@
+/**
+ * CẦU NỐI DỮ LIỆU – TRANG WEB QUẢN LÝ "PHIẾU BÀI TẬP ONLINE"  (bản 1.0 – 01/12/2026)
+ *
+ * Dự án Apps Script RIÊNG, KHÔNG gắn vào file báo cáo nào và KHÔNG ghi gì vào file báo cáo của các cô:
+ *   - chỉ ĐỌC các file báo cáo (trang Tổng hợp, Link bài tập, các trang bài) để trả dữ liệu cho trang web quản lý;
+ *   - những gì cô lưu trên web (danh sách lớp, giao bài, gộp tên, ẩn lượt thử, nhận xét) ghi vào FILE CẤU HÌNH riêng
+ *     do dự án này tự tạo ("WEB QUẢN LÝ – CẦU NỐI DỮ LIỆU"), không chia sẻ cho ai.
+ *
+ * Mỗi cô 1 link trang quản lý, 1 mã quản lý. Cô mua 1 bộ hay nhiều bộ đều vào cùng 1 link, xem được mọi bộ đã mua.
+ * Danh sách cô + bộ tự đồng bộ mỗi giờ từ file "QUẢN LÝ PHIẾU BÀI TẬP ONLINE – CÁC CÔ ĐÃ GIAO" (trang "Các bộ đã giao").
+ *
+ * Cài đặt (1 lần): script.google.com → Dự án mới → dán đè Code.gs bằng đoạn này → Lưu → chọn hàm setup → Chạy → cho phép.
+ *   Triển khai → Tùy chọn triển khai mới → Ứng dụng web → Thực thi: Tôi → Truy cập: Bất kỳ ai → Triển khai → chép link /exec
+ *   vào cấu hình trang web (app/cauhinh.js: API).
+ * Sửa mã: Lưu → Triển khai → Quản lý → bút chì → Phiên bản mới → Triển khai (link /exec giữ nguyên).
+ */
+const FILE_QUAN_LY = '__FILE_QUAN_LY__';      // file quản lý các cô (chỉ đọc)
+const LINK_WEB = 'https://phieubaitaponline.github.io/quanly/';           // + <mã cô>/
+const TAB_GV = 'Giáo viên', TAB_BO = 'Các bộ', TAB_LUU = 'Dữ liệu cô', TAB_NK = 'Nhật ký';
+const HEAD_GV = ['Mã cô', 'Họ và tên', 'Trường', 'Mã quản lý', 'Link trang quản lý', 'Bật', 'Ghi chú'];
+const HEAD_BO = ['Mã cô', 'Mã bộ', 'Môn', 'Lớp / khối', 'Gói đã giao', 'Mã file báo cáo', 'Bật'];
+const HEAD_LUU = ['Mã cô', 'Loại', 'Khoá', 'Dữ liệu (máy dùng)', 'Cập nhật lúc'];
+const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
+const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
+const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
+const PHUT_CACHE = 10;
+
+// ======================= CÀI ĐẶT =======================
+function setup() {
+  const ss = fileCauHinh(true);
+  [[TAB_GV, HEAD_GV], [TAB_BO, HEAD_BO], [TAB_LUU, HEAD_LUU], [TAB_NK, HEAD_NK]].forEach(x => taoTrang(ss, x[0], x[1]));
+  ss.getSheets().forEach(s => { if ([TAB_GV, TAB_BO, TAB_LUU, TAB_NK].indexOf(s.getName()) < 0 && ss.getSheets().length > 4) ss.deleteSheet(s); });
+  ss.getSheetByName(TAB_LUU).hideColumns(4);
+  dongBo();
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'dongBo') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dongBo').timeBased().everyHours(1).create();
+  Logger.log('File cấu hình: ' + ss.getUrl());
+}
+
+function fileCauHinh(taoMoi) {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('CAU_HINH');
+  if (id) return SpreadsheetApp.openById(id);
+  if (!taoMoi) throw new Error('Chưa chạy setup');
+  const ss = SpreadsheetApp.create('WEB QUẢN LÝ – CẦU NỐI DỮ LIỆU (không chia sẻ)');
+  p.setProperty('CAU_HINH', ss.getId());
+  return ss;
+}
+
+function taoTrang(ss, ten, head) {
+  let sh = ss.getSheetByName(ten);
+  if (!sh) sh = ss.insertSheet(ten);
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#E8E3FF');
+  sh.setFrozenRows(1);
+  return sh;
+}
+
+// ======================= ĐỒNG BỘ DANH SÁCH CÔ / BỘ TỪ FILE QUẢN LÝ =======================
+// Cô mới → thêm dòng "Giáo viên" với mã quản lý ngẫu nhiên. Bộ mới → thêm dòng "Các bộ". Không xoá dòng nào,
+// không đổi mã quản lý / cột "Bật" người dùng đã sửa.
+function dongBo() {
+  const ss = fileCauHinh(false);
+  const v = SpreadsheetApp.openById(FILE_QUAN_LY).getSheetByName('Các bộ đã giao').getRange('A5:N').getDisplayValues();
+  const shGv = ss.getSheetByName(TAB_GV), shBo = ss.getSheetByName(TAB_BO);
+  const gv = docBang(shGv), bo = docBang(shBo);
+  const coGv = {}; gv.forEach(r => coGv[r[0]] = 1);
+  const viTriBo = {}; bo.forEach((r, i) => viTriBo[r[1]] = i);
+  const themGv = [], themBo = [];
+  v.forEach(r => {
+    const maBo = String(r[0]).trim(), fileId = String(r[12]).trim();
+    if (!maBo || !fileId) return;
+    const ma = maCo(r[7], r[1]);
+    if (!coGv[ma]) {
+      coGv[ma] = 1;
+      themGv.push([ma, r[1], r[2], maNgauNhien(), LINK_WEB + ma + '/', true, '']);
+    }
+    const dong = [ma, maBo, r[3], r[4], r[5], fileId];
+    if (viTriBo[maBo] == null) { themBo.push(dong.concat([true])); viTriBo[maBo] = -1; }
+    else if (viTriBo[maBo] >= 0) {
+      const i = viTriBo[maBo];
+      if (bo[i].slice(0, 6).join('¦') !== dong.join('¦')) shBo.getRange(i + 2, 1, 1, 6).setValues([dong]);
+    }
+  });
+  if (themGv.length) shGv.getRange(shGv.getLastRow() + 1, 1, themGv.length, HEAD_GV.length).setValues(themGv);
+  if (themBo.length) shBo.getRange(shBo.getLastRow() + 1, 1, themBo.length, HEAD_BO.length).setValues(themBo);
+  return { coMoi: themGv.length, boMoi: themBo.length };
+}
+
+// "GitHub phieubaitaponline/ngonhuquynh" → ngonhuquynh; không có GitHub → họ tên viết liền không dấu
+function maCo(noiDang, hoTen) {
+  const m = String(noiDang || '').match(/phieubaitaponline\/([a-z0-9-]+)/i) || String(noiDang || '').match(/github\s+\S+\/([a-z0-9-]+)/i);
+  if (m) return m[1].toLowerCase();
+  return khongDau(hoTen).replace(/[^a-z0-9]/g, '');
+}
+function khongDau(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+function maNgauNhien() {
+  const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = '';
+  for (let i = 0; i < 6; i++) s += c.charAt(Math.floor(Math.random() * c.length));
+  return s;
+}
+function docBang(sh) {
+  const n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, sh.getLastColumn()).getValues() : [];
+}
+
+// ======================= API =======================
+// GET  ?act=vao&gv=<mã cô>&k=<mã quản lý>              → thông tin cô + danh sách bộ + dữ liệu đã lưu
+// GET  ?act=bo&gv=…&k=…&bo=<mã bộ>[&moi=1]            → toàn bộ lượt làm của 1 bộ (gọn)
+// POST {act:'luu', gv, k, loai, khoa, du_lieu}         → lưu (du_lieu = null: xoá)
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (!p.act) return out({ ok: true, message: 'Cầu nối dữ liệu trang quản lý – bản 1.0 – đang chạy.' });
+  try {
+    const gv = kiemTra(p.gv, p.k);
+    if (!gv) { Utilities.sleep(800); return out({ ok: false, loi: 'Mã quản lý chưa đúng.' }); }
+    if (p.act === 'vao') {
+      ghiNhatKy(gv.ma, 'vào trang', '');
+      return out({ ok: true, gv: { ma: gv.ma, ten: gv.ten, truong: gv.truong }, bo: dsBo(gv.ma), luu: docLuu(gv.ma) });
+    }
+    if (p.act === 'bo') {
+      const b = dsBo(gv.ma).filter(x => x.ma === p.bo)[0];
+      if (!b) return out({ ok: false, loi: 'Không có bộ này.' });
+      return ContentService.createTextOutput(docBo(b, p.moi === '1')).setMimeType(ContentService.MimeType.JSON);
+    }
+    return out({ ok: false, loi: 'Không rõ yêu cầu.' });
+  } catch (err) {
+    return out({ ok: false, loi: String(err && err.message || err) });
+  }
+}
+
+function doPost(e) {
+  let d;
+  try { d = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, loi: 'Dữ liệu gửi lên không đọc được.' }); }
+  try {
+    const gv = kiemTra(d.gv, d.k);
+    if (!gv) { Utilities.sleep(800); return out({ ok: false, loi: 'Mã quản lý chưa đúng.' }); }
+    if (d.act !== 'luu' || LOAI_LUU.indexOf(d.loai) < 0) return out({ ok: false, loi: 'Không rõ yêu cầu.' });
+    const s = d.du_lieu == null ? null : JSON.stringify(d.du_lieu);
+    if (s && s.length > 45000) return out({ ok: false, loi: 'Dữ liệu quá dài.' });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try { luu(gv.ma, d.loai, String(d.khoa || ''), s); SpreadsheetApp.flush(); }
+    finally { lock.releaseLock(); }
+    return out({ ok: true });
+  } catch (err) {
+    return out({ ok: false, loi: String(err && err.message || err) });
+  }
+}
+
+function kiemTra(ma, k) {
+  ma = String(ma || '').trim().toLowerCase(); k = String(k || '').trim().toLowerCase();
+  if (!ma || !k) return null;
+  const r = docBang(fileCauHinh(false).getSheetByName(TAB_GV)).filter(x => String(x[0]).toLowerCase() === ma)[0];
+  if (!r || r[5] === false || String(r[5]).toUpperCase() === 'FALSE') return null;
+  if (String(r[3]).trim().toLowerCase() !== k) return null;
+  return { ma: ma, ten: String(r[1]), truong: String(r[2]) };
+}
+
+function dsBo(ma) {
+  return docBang(fileCauHinh(false).getSheetByName(TAB_BO))
+    .filter(r => String(r[0]).toLowerCase() === ma && r[6] !== false && String(r[6]).toUpperCase() !== 'FALSE' && r[5])
+    .map(r => ({ ma: String(r[1]), mon: String(r[2]), lop: String(r[3]), goi: String(r[4]), file: String(r[5]) }));
+}
+
+// ---------- dữ liệu cô lưu từ web ----------
+function docLuu(ma) {
+  const o = {}; LOAI_LUU.forEach(l => o[l] = {});
+  docBang(fileCauHinh(false).getSheetByName(TAB_LUU)).forEach(r => {
+    if (String(r[0]) !== ma || !o[r[1]]) return;
+    try { o[r[1]][String(r[2])] = JSON.parse(String(r[3])); } catch (err) { }
+  });
+  return o;
+}
+
+function luu(ma, loai, khoa, s) {
+  const sh = fileCauHinh(false).getSheetByName(TAB_LUU);
+  const v = docBang(sh);
+  for (let i = 0; i < v.length; i++) {
+    if (String(v[i][0]) === ma && String(v[i][1]) === loai && String(v[i][2]) === khoa) {
+      if (s == null) sh.deleteRow(i + 2);
+      else sh.getRange(i + 2, 4, 1, 2).setValues([[s, new Date()]]);
+      ghiNhatKy(ma, (s == null ? 'xoá ' : 'lưu ') + loai, khoa);
+      return;
+    }
+  }
+  if (s == null) return;
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 5).setNumberFormat('@').setValues([[ma, loai, khoa, s, '']]);
+  sh.getRange(sh.getLastRow(), 5).setNumberFormat('dd/MM/yyyy HH:mm').setValue(new Date());
+  ghiNhatKy(ma, 'lưu ' + loai, khoa);
+}
+
+function ghiNhatKy(ma, viec, ghiChu) {
+  try {
+    const sh = fileCauHinh(false).getSheetByName(TAB_NK);
+    sh.appendRow([new Date(), ma, viec, String(ghiChu || '').slice(0, 200)]);
+  } catch (err) { }
+}
+
+// ======================= ĐỌC 1 BỘ (chỉ đọc file báo cáo) =======================
+// Trả chuỗi JSON: { ok, bo, ten, bai:[[tab, tên, loại, link, stt, số câu, nNB, nTH, nVD]], luot:[[…]], luc }
+// luot: [thời điểm "yyyy-MM-ddTHH:mm:ss", lớp, họ tên, tab bài, điểm, số đúng, đúng lần 1, tổng câu, giây, đã nộp 1/0,
+//        số câu đã làm, mã lượt, lần làm, NB, TH, VD, chuỗi kết quả từng câu (1 đúng ngay · 2 đúng lần 2 · 0 sai · - chưa làm)]
+function docBo(b, moi) {
+  const cache = CacheService.getScriptCache(), key = 'bo1_' + b.file;
+  if (!moi) { const c = layCache(cache, key); if (c) return c; }
+  const ss = SpreadsheetApp.openById(b.file);
+  const tabs = ss.getSheets().map(s => s.getName());
+  const baiTabs = tabs.filter(t => KHONG_PHAI_BAI.indexOf(t) < 0);
+  const can = ['Tổng hợp', 'Link bài tập'].filter(t => tabs.indexOf(t) >= 0).concat(baiTabs);
+  const v = docNhieuTrang(ss, b.file, can);
+
+  // danh sách bài theo trang "Link bài tập" (dòng 5 trở đi: STT, Môn–Lớp, Loại, Tên, Link, Trang kết quả)
+  const bai = [], viTri = {};
+  (v['Link bài tập'] || []).slice(4).forEach(r => {
+    const tab = String(r[5] || '').trim();
+    if (!tab || viTri[tab] != null) return;
+    viTri[tab] = bai.length;
+    bai.push([tab, String(r[3] || ''), String(r[2] || ''), String(r[4] || ''), Number(r[0]) || bai.length + 1, 0, 0, 0, 0]);
+  });
+
+  // trang từng bài: kết quả từng câu + 3 mức
+  const chiTiet = {};
+  baiTabs.forEach(t => {
+    const rows = v[t] || [];
+    if (rows.length < 1) return;
+    const h = rows[0].map(String);
+    const c1 = h.indexOf('C1');
+    if (c1 < 0) return;
+    let n = 0; while (h[c1 + n] === 'C' + (n + 1)) n++;
+    const iMuc = ['Nhận biết', 'Thông hiểu', 'Vận dụng'].map(p => h.findIndex(x => x.indexOf(p) === 0));
+    const soMuc = iMuc.map(i => i < 0 ? 0 : (Number((h[i].match(/\((\d+)/) || [])[1]) || 0));
+    const iMa = h.indexOf('Mã lượt làm');
+    if (viTri[t] == null) { viTri[t] = bai.length; bai.push([t, '', '', '', 9999, 0, 0, 0, 0]); }
+    const x = bai[viTri[t]]; x[5] = n; x[6] = soMuc[0]; x[7] = soMuc[1]; x[8] = soMuc[2];
+    rows.slice(1).forEach(r => {
+      const id = iMa >= 0 ? String(r[iMa] || '') : '';
+      if (!id) return;
+      chiTiet[id] = {
+        tab: t, ans: r.slice(c1, c1 + n).map(maCau).join(''),
+        muc: iMuc.map(i => i < 0 || r[i] === '' ? '' : so(r[i])), row: r, h: h
+      };
+    });
+  });
+
+  // trang Tổng hợp (14 cột) + gắn chi tiết
+  const luot = [], daCo = {};
+  (v['Tổng hợp'] || []).slice(1).forEach(r => {
+    if (!String(r[2] || '').trim() || !r[3]) return;
+    const id = String(r[12] || '');
+    const ct = (id && chiTiet[id]) || null;
+    if (id) daCo[id] = 1;
+    const tab = String(r[3]);
+    if (viTri[tab] == null) { viTri[tab] = bai.length; bai.push([tab, '', '', '', 9999, 0, 0, 0, 0]); }
+    const x = bai[viTri[tab]];
+    if (!x[1] && r[4]) x[1] = String(r[4]);
+    luot.push([ngay(r[0]), String(r[1] || ''), String(r[2] || ''), tab, so(r[5]), so(r[6]), so(r[7]), so(r[8]), giay(r[9]),
+      String(r[10] || 'Đã nộp') === 'Đang làm' ? 0 : 1, so(r[11]), id, so(r[13]) || 1,
+      ct ? ct.muc[0] : '', ct ? ct.muc[1] : '', ct ? ct.muc[2] : '', ct ? ct.ans : '']);
+  });
+  // lượt chỉ có ở trang bài (hiếm)
+  Object.keys(chiTiet).forEach(id => {
+    if (daCo[id]) return;
+    const ct = chiTiet[id], r = ct.row, h = ct.h, g = k => r[h.indexOf(k)];
+    luot.push([ngay(r[0]), String(r[1] || ''), String(r[2] || ''), ct.tab, so(g('Điểm (thang 10)')), so(g('Số câu đúng')), so(g('Đúng ngay lần 1')),
+      so(g('Tổng số câu')), giay(r[7]), String(g('Trạng thái') || '') === 'Đang làm' ? 0 : 1, ct.ans.replace(/-/g, '').length, id,
+      so(g('Lần làm')) || 1, ct.muc[0], ct.muc[1], ct.muc[2], ct.ans]);
+  });
+
+  const s = JSON.stringify({ ok: true, bo: b.ma, ten: ss.getName(), bai: bai, luot: luot,
+    luc: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', "yyyy-MM-dd'T'HH:mm:ss") });
+  datCache(cache, key, s, PHUT_CACHE * 60);
+  return s;
+}
+
+// Đọc nhiều trang một lượt: dùng Sheets API (dịch vụ nâng cao "Sheets" nếu đã bật) – nhanh; không có thì đọc từng trang.
+function docNhieuTrang(ss, fileId, tabs) {
+  const kq = {};
+  const q = t => "'" + t.replace(/'/g, "''") + "'!A1:CZ";
+  try {
+    if (typeof Sheets !== 'undefined' && tabs.length) {
+      for (let i = 0; i < tabs.length; i += 120) {
+        const phan = tabs.slice(i, i + 120);
+        const r = Sheets.Spreadsheets.Values.batchGetByDataFilter({
+          dataFilters: phan.map(t => ({ a1Range: q(t) })), valueRenderOption: 'FORMATTED_VALUE', majorDimension: 'ROWS'
+        }, fileId);
+        (r.valueRanges || []).forEach((vr, j) => { kq[phan[j]] = (vr.valueRange && vr.valueRange.values) || []; });
+      }
+      return kq;
+    }
+  } catch (err) { Logger.log('Sheets API lỗi, đọc từng trang: ' + err); }
+  tabs.forEach(t => {
+    const sh = ss.getSheetByName(t);
+    kq[t] = sh && sh.getLastRow() ? sh.getRange(1, 1, sh.getLastRow(), Math.max(1, sh.getLastColumn())).getDisplayValues() : [];
+  });
+  return kq;
+}
+
+// ---------- tiện ích đọc số / giờ ----------
+function so(x) {
+  if (typeof x === 'number') return x;
+  const s = String(x == null ? '' : x).trim().replace(/\s/g, '');
+  if (!s) return 0;
+  const n = Number(s.indexOf(',') >= 0 ? s.replace(/\./g, '').replace(',', '.') : /^-?\d+\.\d{1,2}$/.test(s) ? s : s.replace(/\./g, ''));
+  return isNaN(n) ? 0 : n;
+}
+function giay(x) {   // "10p30s" (bản 4.3+) hoặc số phút "10,5" (bản cũ)
+  const s = String(x == null ? '' : x).trim();
+  const m = s.match(/^(\d+)\s*p\s*(\d+)\s*s$/i);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  return Math.round(so(s) * 60);
+}
+function ngay(x) {   // "15/11/2026 15:37:16" → "2026-11-15T15:37:16"
+  if (x instanceof Date) return Utilities.formatDate(x, 'Asia/Ho_Chi_Minh', "yyyy-MM-dd'T'HH:mm:ss");
+  const m = String(x || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return '';
+  const p = n => ('0' + n).slice(-2);
+  return m[3] + '-' + p(m[2]) + '-' + p(m[1]) + 'T' + p(m[4] || 0) + ':' + p(m[5] || 0) + ':' + p(m[6] || 0);
+}
+function maCau(x) {
+  const s = String(x == null ? '' : x).trim();
+  return s === 'Đ' ? '1' : s === 'Đ2' ? '2' : s === 'S' ? '0' : '-';
+}
+
+// ---------- cache chia mảnh (giới hạn 100 KB / khoá) ----------
+function datCache(c, key, s, giayLuu) {
+  try {
+    const n = Math.ceil(s.length / 90000), o = {};
+    if (n > 90) return;
+    for (let i = 0; i < n; i++) o[key + '_' + i] = s.substr(i * 90000, 90000);
+    o[key] = String(n);
+    c.putAll(o, giayLuu);
+  } catch (err) { }
+}
+function layCache(c, key) {
+  try {
+    const n = Number(c.get(key));
+    if (!n) return null;
+    const keys = []; for (let i = 0; i < n; i++) keys.push(key + '_' + i);
+    const o = c.getAll(keys);
+    let s = '';
+    for (let i = 0; i < n; i++) { if (o[keys[i]] == null) return null; s += o[keys[i]]; }
+    return s;
+  } catch (err) { return null; }
+}
+
+function out(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Chạy tay để xem mã quản lý + link của các cô (Nhật ký thực thi)
+function xemMaQuanLy() {
+  docBang(fileCauHinh(false).getSheetByName(TAB_GV)).forEach(r => Logger.log(r[1] + ' | ' + r[4] + ' | mã: ' + r[3]));
+}
