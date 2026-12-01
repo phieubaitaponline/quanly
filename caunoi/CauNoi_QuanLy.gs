@@ -547,6 +547,9 @@ function nutLinkMotFile(id) {
     yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 1, endIndex: cL + 2 }, properties: { pixelSize: 185 }, fields: 'pixelSize' } });
     yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 2, endIndex: cL + 3 }, properties: { pixelSize: 165 }, fields: 'pixelSize' } });
     yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL, endIndex: cL + 1 }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } });
+    const cK = h.findIndex(x => /^Trang kết quả/i.test(x));      // ghi chú đầu trang nói "cột F" → đổi theo cột mới
+    if (cK > cL && hd > 0) yc.push({ findReplace: { find: 'cột ' + cotChu(cK), replacement: 'cột ' + cotChu(cK + 2), matchCase: true,
+      range: { sheetId: sid, startRowIndex: 0, endRowIndex: hd, startColumnIndex: 0, endColumnIndex: 26 } } });
     const rongTen = cT >= 0 && g.columnMetadata && g.columnMetadata[cT] ? g.columnMetadata[cT].pixelSize : 0;
     if (rongTen > 420) yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cT, endIndex: cT + 1 }, properties: { pixelSize: 360 }, fields: 'pixelSize' } });
   }
@@ -582,5 +585,3 @@ function nutLinkMotFile(id) {
   const la = ds.filter(d => !/^https:\/\/(phieubaitaponline\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(d[1])).length;   // trang chép link chỉ nhận 2 kiểu này
   return (daCo ? 'thêm nút ' : 'tạo nút ') + ds.length + ' dòng' + (ds.some(d => d[2]) ? ' (sửa ' + ds.filter(d => d[2]).length + ' ô link về dạng chữ)' : '') + (la ? ' – ' + la + ' link tên miền lạ' : '');
 }
-// Thử 1 file trước khi chạy cho tất cả (Toán 4 cô Quỳnh)
-function thuNutLink() { themNutLink('1liEvB2Jt7d_GYikCXxd7c44FQcv2UWvs6DJvuOiHnlA'); }
