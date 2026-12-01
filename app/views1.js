@@ -98,6 +98,8 @@ VIEWS.tongquan = {
       html: cb.map(c => [`<span class="pill ${c.cls}">${esc(c.loai)}</span>`, linkHS(c.sk, c.ten), esc(c.lop), esc(c.ct)]),
       empty: 'Không có học sinh nào cần chú ý trong phạm vi lọc.', scrollH: 420
     });
+    let canXL = 0; try { const d = VIEWS.danhsach.tinh().dem; canXL = d.can + d.goiy; } catch (e) { }
+    if (canXL) blocks.unshift({ t: 'note', html: `🧹 Có <b>${canXL}</b> tên/lớp học sinh gõ chưa đúng (viết sai, không dấu, lớp sai…). Số học sinh và báo cáo sẽ chính xác hơn sau khi cô <a class="lnk" href="#danhsach">chuẩn hoá tên & lớp</a>.` });
     return { title: 'Tổng quan', sub: 'Số liệu tự cập nhật từ file báo cáo của cô', top: thanhLoc({ an: ['bai', 'tt', 'lan', 'diem', 'ten'] }), blocks: blocks };
   }
 };

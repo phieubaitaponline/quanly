@@ -2,7 +2,7 @@
 'use strict';
 const MENU = [
   ['Báo cáo'], ['tongquan'], ['ketqua'], ['lop'], ['hocsinh'], ['cauhoi'],
-  ['Quản lý'], ['giaobai'], ['danhsach'], ['nhanxet'], ['link']
+  ['Quản lý'], ['danhsach'], ['giaobai'], ['nhanxet'], ['link']
 ];
 
 document.addEventListener('DOMContentLoaded', khoiDong);

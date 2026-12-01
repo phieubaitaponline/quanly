@@ -86,68 +86,218 @@ function formGiao() {
   $('#n-bo', bg).onchange = veBai; $('#n-tim', bg).oninput = veBai; veBai();
 }
 
-// ====================== DANH SÁCH LỚP + GỘP TÊN ======================
+// ====================== CHUẨN HOÁ TÊN & LỚP (thay cho việc cô phải sửa tay trong file báo cáo) ======================
+// Mỗi dòng = 1 cách học sinh đã gõ (lớp gõ + tên gõ, coi như nhau nếu chỉ khác hoa/thường, biểu tượng, số cuối, kiểu bỏ dấu).
+// Cô chọn lớp đúng + gõ họ tên đúng (hoặc nhận gợi ý / ẩn lượt thử) → lưu vào bảng sửa gopten[lớp gõ][khoá] = 'LỚP|Họ Tên đúng' hoặc '__an'.
+// Chỉ áp trên trang web – file báo cáo giữ nguyên.
 VIEWS.danhsach = {
-  ten: 'Danh sách lớp & gộp tên', ic: '📋',
+  ten: 'Chuẩn hoá tên & lớp', ic: '🧹', loc: 'can', lop: '', q: '', sua: {},
+  danhSachLopChuan() { return Array.from(new Set(Q.classes.filter(laLopChuan).concat(Object.keys(Q.luu.danhsach || {})))).sort(soSanhLop); },
+  hienTai(R) {        // giá trị đang áp dụng cho dòng R: {lop, ten, an}
+    const m = ((Q.luu.gopten || {})[R.lopRaw] || {})[R.key];
+    if (m === '__an') return { lop: R.lopRaw, ten: '', an: true };
+    if (m) { const i = m.indexOf('|'); const st = Q.students[R.sk]; return { lop: m.slice(0, i), ten: st ? st.ten : hienTen(m.slice(i + 1)), an: false }; }
+    const st = Q.students[R.sk];
+    return { lop: R.sk ? R.sk.split('|')[0] : R.lopRaw, ten: st ? st.ten : hienTen(this.tenNhieu(R)), an: !!R.thu };
+  },
+  tenNhieu(R) { return Object.keys(R.ten).sort((a, b) => R.ten[b] - R.ten[a] || (coDau(b) - coDau(a)))[0]; },
+  loi(R) {            // các lỗi gõ nhận ra được
+    const o = [], ts = Object.keys(R.ten);
+    if (!laLopChuan(R.lopRaw)) o.push(['Lớp sai mẫu', 'p-bad']);
+    if (ts.some(t => /[^\p{L}\s\d]/u.test(t))) o.push(['Ký tự lạ', 'p-warn']);
+    if (ts.some(t => /\d/.test(t))) o.push(['Có số', 'p-warn']);
+    if (ts.some(t => t !== t.trim() || /\s{2,}/.test(t))) o.push(['Thừa dấu cách', 'p-mute']);
+    if (ts.some(t => { const h = hienTen(t); return h && t.trim().replace(/\s+/g, ' ') !== h && !/[^\p{L}\s]/u.test(t); })) o.push(['Hoa/thường lộn xộn', 'p-mute']);
+    if (ts.some(t => !coDau(t) && /[a-z]/i.test(t))) o.push(['Không dấu', 'p-warn']);
+    if (ts.length > 1) o.push([ts.length + ' cách viết', 'p-brand']);
+    if (laLuotThu(this.tenNhieu(R))) o.push(['Nghi lượt thử', 'p-mute']);
+    return o;
+  },
+  goiY(R, tatCa) {    // gợi ý {lop, ten, ly, tin} – tin: 1 chắc chắn, 0.x gần đúng
+    const gopLop = (Q.luu.gopten || {}).__lop || {};
+    const chuan = this.danhSachLopChuan();
+    let lop = laLopChuan(R.lopRaw) ? R.lopRaw : (gopLop[R.lopRaw] && gopLop[R.lopRaw] !== '__an' ? gopLop[R.lopRaw] : (chuan.filter(c => R.lopRaw.indexOf(c) === 0).sort((a, b) => b.length - a.length)[0] || ''));
+    const tenGo = this.tenNhieu(R), k0 = khongDau(chuanTen(tenGo));
+    if (laLuotThu(tenGo)) return { an: true, lop: lop, ten: '', ly: 'Tên không hợp lệ – nên ẩn', tin: 1 };
+    if (!lop) return { lop: '', ten: hienTen(tenGo), ly: 'Chưa đoán được lớp – cô chọn lớp đúng', tin: 0 };
+    const ds = (Q.luu.danhsach || {})[lop] || [];
+    if (ds.length) {
+      let best = null, bd = 0;
+      ds.forEach(t => { const k = khongDau(chuanTen(t)); const v = k === k0 ? 1 : giongNhau(chuanTen(tenGo), chuanTen(t)); if (v > bd) { bd = v; best = t; } });
+      if (bd >= 0.999) return { lop: lop, ten: best, ly: 'Khớp danh sách lớp', tin: 1 };
+      if (bd >= 0.72) return { lop: lop, ten: best, ly: 'Gần giống "' + best + '" trong danh sách – cô xác nhận', tin: Math.min(bd, 0.95) };
+      return { lop: lop, ten: hienTen(tenGo), ly: 'Không có trong danh sách lớp ' + lop + ' – cô gõ tên đúng hoặc ẩn', tin: 0 };
+    }
+    // chưa có danh sách lớp: so với các tên khác cùng lớp
+    let best = null, bd = 0, bn = 0;
+    (tatCa.byLop[lop] || []).forEach(X => {
+      if (X === R || X.thu) return;
+      const tx = this.tenNhieu(X), kx = khongDau(chuanTen(tx));
+      let v = kx === k0 ? ((R.lopRaw !== lop || (coDau(tx) && !coDau(tenGo))) ? 1 : 0) : giongNhau(chuanTen(tenGo), chuanTen(tx));
+      if (kx !== k0 && X.n < R.n) v = 0;   // gộp về cách viết có nhiều lượt hơn
+      if (v > bd || (v === bd && X.n > bn)) { bd = v; best = tx; bn = X.n; }
+    });
+    if (best && bd >= 0.999) return { lop: lop, ten: hienTen(best), ly: R.lopRaw !== lop ? 'Lớp gõ sai – cùng tên ở lớp ' + lop : 'Cùng tên, lấy bản có dấu', tin: 1 };
+    if (best && bd >= 0.86) return { lop: lop, ten: hienTen(best), ly: 'Gần giống "' + hienTen(best) + '" – cô xem có phải cùng 1 em không', tin: Math.min(bd, 0.95) };
+    return { lop: lop, ten: hienTen(tenGo), ly: R.lopRaw !== lop ? 'Lớp gõ sai mẫu → lớp ' + lop : '', tin: 1 };
+  },
+  tinh() {
+    const tatCa = Object.values(Q.raw || {});
+    tatCa.byLop = {}; tatCa.forEach(X => { if (laLopChuan(X.lopRaw)) (tatCa.byLop[X.lopRaw] = tatCa.byLop[X.lopRaw] || []).push(X); });
+    const chuan = this.danhSachLopChuan();
+    const rows = tatCa.map(R => {
+      const ht = this.hienTai(R), gy = this.goiY(R, tatCa), sua = this.sua[R.key];
+      const khac = gy.an ? !ht.an : (gy.lop !== ht.lop || (gy.ten && gy.ten !== ht.ten));
+      let tt = R.daSua ? 'xong' : ht.an ? 'an' : (!gy.lop || (gy.tin === 0)) ? 'can' : khac ? 'goiy' : 'ok';
+      if (R.daSua && ht.an) tt = 'an';
+      return { R: R, ht: ht, gy: gy, sua: sua, tt: tt, loi: this.loi(R) };
+    });
+    const dem = { can: 0, goiy: 0, xong: 0, an: 0, ok: 0 }; rows.forEach(x => dem[x.tt]++);
+    return { tatCa: tatCa, chuan: chuan, rows: rows, dem: dem };
+  },
   render() {
-    const lops = Array.from(new Set(Q.classes.filter(laLopChuan).concat(Object.keys(Q.luu.danhsach || {})))).sort(soSanhLop);
-    // lớp học sinh gõ chưa đúng mẫu (VD 888, 4A32, 1A4GV…)
-    const lopLa = {}; Q.att.forEach(a => { const l = a.lopNhap; if (laLuotThu(a.tenGoc)) return; if (laLopChuan(l) && !((Q.luu.gopten || {}).__lop || {})[l]) return; (lopLa[l] = lopLa[l] || { n: 0, ten: {} }).n++; lopLa[l].ten[hienTen(a.tenGoc)] = 1; });
-    const daGopLop = (Q.luu.gopten || {}).__lop || {};
-    const lopLaHTML = Object.keys(lopLa).length ? `<div class="card block"><h3>Lớp học sinh gõ chưa đúng (${Object.keys(lopLa).length})</h3><div class="cap">Chọn lớp đúng để gộp kết quả, hoặc "Lượt thử – ẩn". Lớp đúng phải có dạng 4A1, 5B, 12A2…</div>
-      <div class="tbl-wrap" style="max-height:320px"><table class="t"><thead><tr><th>Lớp đã gõ</th><th class="n">Lượt</th><th>Học sinh</th><th>Gộp vào lớp</th></tr></thead><tbody>
-      ${Object.keys(lopLa).sort().map(l => `<tr><td><b>${esc(l)}</b></td><td class="n">${lopLa[l].n}</td><td>${esc(Object.keys(lopLa[l].ten).slice(0, 4).join(', '))}${Object.keys(lopLa[l].ten).length > 4 ? '…' : ''}</td><td><select data-lop="${esc(l)}" style="border:1.5px solid var(--line2);border-radius:8px;padding:5px"><option value="">– Giữ nguyên –</option><option value="__an"${daGopLop[l] === '__an' ? ' selected' : ''}>Lượt thử – ẩn</option>${lops.map(x => `<option value="${esc(x)}"${daGopLop[l] === x || (!daGopLop[l] && l.indexOf(x) === 0 && laLopChuan(x)) ? ' selected' : ''}>Lớp ${esc(x)}</option>`).join('')}</select></td></tr>`).join('')}
-      </tbody></table></div><div class="actions" style="margin-top:10px"><button class="btn primary" id="d-goplop">Lưu gộp lớp</button></div></div>` : '';
-    if (!this.lop || lops.indexOf(this.lop) < 0) this.lop = Q.f.lop && lops.indexOf(Q.f.lop) >= 0 ? Q.f.lop : lops[0] || '';
-    const lop = this.lop, roster = (Q.luu.danhsach || {})[lop] || [];
-    const hs = hsCuaLop(lop);
-    let lech = hs.filter(s => !s.coTrongDS && s.att.length);
-    const dich = roster.length ? roster.map(t => [lop + '|' + chuanTen(t), t]) : hs.filter(s => s.att.length).map(s => [s.sk, s.ten]);
-    const goiY = s => { let best = null, bd = 0; dich.forEach(d => { if (d[0] === s.sk) return; const v = giongNhau(chuanTen(s.ten), d[0].split('|')[1]); if (v > bd) { bd = v; best = d[0]; } }); return bd >= 0.72 ? best : ''; };
-    if (!roster.length) lech = lech.filter(s => goiY(s));   // chưa có danh sách lớp: chỉ hiện các tên nghi trùng
-    const top = `<div class="filters">${oChon('d-lop', 'Lớp', 'w1', lops.map(l => [l, 'Lớp ' + l]), lop)}<label class="fld w1"><span>Thêm lớp mới</span><div class="row-pair"><input id="d-moi" placeholder="VD: 4A2" style="width:90px"><button class="btn sm" id="d-them">Thêm</button></div></label></div>`;
-    const html = `<div class="grid g2 block">
-      <div class="card"><h3>Danh sách lớp ${esc(lop)}</h3><div class="cap">Dán từ Excel/Word – mỗi dòng 1 em (có số thứ tự cũng được). ${roster.length ? 'Đang có ' + roster.length + ' em.' : 'Chưa có danh sách.'}</div>
-        <textarea class="edit" id="d-ds" style="min-height:300px" placeholder="1. Nguyễn Văn An&#10;2. Trần Thị Bình&#10;…">${esc(roster.join('\n'))}</textarea>
-        <div class="actions" style="margin-top:10px"><button class="btn primary" id="d-luu">Lưu danh sách</button>${roster.length ? '<button class="btn danger" id="d-xoa">Xoá danh sách</button>' : ''}</div></div>
-      <div class="card"><h3>Tên viết khác nhau cần gộp (${lech.length})</h3><div class="cap">${roster.length ? 'Các tên học sinh tự gõ chưa khớp danh sách lớp. Chọn em đúng để gộp kết quả; chọn "Lượt thử – ẩn" để bỏ khỏi báo cáo.' : 'Chưa có danh sách lớp: chỉ hiện các tên nghi là cùng 1 em (viết gần giống nhau). Dán danh sách lớp để làm chính xác hơn.'}</div>
-        <div class="tbl-wrap" style="max-height:360px"><table class="t"><thead><tr><th>Tên học sinh đã gõ</th><th class="n">Lượt</th><th>Gộp vào</th></tr></thead><tbody>
-        ${lech.map(s => { const g = goiY(s); return `<tr><td>${esc(Object.keys(s.tenDem).join(' / '))}</td><td class="n">${s.att.length}</td><td><select data-sk="${esc(s.sk)}" style="max-width:220px;border:1.5px solid var(--line2);border-radius:8px;padding:5px"><option value="">– Giữ nguyên –</option><option value="__an">Lượt thử – ẩn</option>${dich.filter(d => d[0] !== s.sk).map(d => `<option value="${esc(d[0])}"${d[0] === g ? ' selected' : ''}>${esc(d[1])}${d[0] === g ? ' (gợi ý)' : ''}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="3" class="empty">Không có tên nào lệch 👍</td></tr>'}
-        </tbody></table></div>
-        ${lech.length ? '<div class="actions" style="margin-top:10px"><button class="btn primary" id="d-gop">Lưu gộp tên</button></div>' : ''}
-        ${Object.keys((Q.luu.gopten || {})[lop] || {}).length ? `<div class="cap" style="margin-top:12px">Đã gộp ${Object.keys(Q.luu.gopten[lop]).length} tên · <a class="lnk" id="d-bogop">Bỏ mọi gộp tên của lớp này</a></div>` : ''}
-        ${((Q.luu.an || {})[lop] || []).length ? `<div class="cap">Đã ẩn ${Q.luu.an[lop].length} lượt thử · <a class="lnk" id="d-boan">Hiện lại</a></div>` : ''}
-      </div></div>`;
+    const self = this;
+    const { tatCa, chuan, rows, dem } = this.tinh();
+    const lopChon = this.lop, q = khongDau(chuanTen(this.q));
+    let hien = rows.filter(x => {
+      if (lopChon === '__sai') { if (laLopChuan(x.R.lopRaw)) return false; }
+      else if (lopChon && x.R.lopRaw !== lopChon && x.ht.lop !== lopChon) return false;
+      if (q && Object.keys(x.R.ten).every(t => khongDau(chuanTen(t)).indexOf(q) < 0) && khongDau(chuanTen(x.ht.ten)).indexOf(q) < 0) return false;
+      if (this.loc === 'can') return x.tt === 'can' || x.tt === 'goiy';
+      if (this.loc === 'an') return x.tt === 'an';
+      if (this.loc === 'xong') return x.tt === 'xong';
+      return true;
+    }).sort((a, b) => soSanhLop(a.ht.lop || a.R.lopRaw, b.ht.lop || b.R.lopRaw) || soSanhTen(a.ht.ten || '', b.ht.ten || ''));
+    const tong = hien.length; hien = hien.slice(0, 400);
+    this._hien = hien; this._rows = rows;
+    const optLop = v => `<option value="">– chọn lớp –</option>` + chuan.map(c => `<option value="${esc(c)}"${c === v ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    const nSua = Object.keys(this.sua).length;
+    const dsLopCo = Array.from(new Set(chuan.concat(Object.keys(Q.luu.danhsach || {}))));
+    const top = `
+      <div class="note block">Học sinh tự gõ họ tên và lớp nên hay sai: viết thường, không dấu, thêm biểu tượng, gõ "VD: 4A2", gõ số… Ở đây cô <b>sửa một lần</b> – mọi báo cáo, biểu đồ, phiếu nhận xét, tin nhắn Zalo đều dùng tên và lớp đã sửa. <b>File báo cáo Google Sheet giữ nguyên, không bị sửa.</b>
+      Mẹo: dán <b>danh sách lớp</b> (ô bên dưới) trước – trang sẽ tự khớp tên học sinh gõ với danh sách, kể cả gõ không dấu.</div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Cách gõ khác nhau</div><div class="v">${rows.length}</div><div class="d">lớp + tên học sinh đã gõ</div></div>
+        <div class="kpi"><div class="k">Cần cô xem</div><div class="v" style="color:var(--bad)">${dem.can}</div><div class="d">chưa đoán được lớp / không có trong danh sách</div></div>
+        <div class="kpi"><div class="k">Có gợi ý sửa</div><div class="v" style="color:var(--warn)">${dem.goiy}</div><div class="d">nhận 1 lần bằng nút bên dưới</div></div>
+        <div class="kpi"><div class="k">Cô đã chuẩn hoá</div><div class="v" style="color:var(--good)">${dem.xong}</div></div>
+        <div class="kpi"><div class="k">Lượt thử đang ẩn</div><div class="v">${dem.an}</div></div>
+      </div>
+      <div class="filters">
+        ${oChon('cs-lop', 'Lớp', 'w1', [['', 'Tất cả lớp'], ['__sai', 'Lớp gõ sai mẫu']].concat(chuan.map(c => [c, 'Lớp ' + c])), lopChon)}
+        ${oChon('cs-loc', 'Hiện', 'w1', [['can', 'Cần xử lý (' + (dem.can + dem.goiy) + ')'], ['tatca', 'Tất cả'], ['xong', 'Đã chuẩn hoá'], ['an', 'Đang ẩn']], this.loc)}
+        ${oNhap('cs-q', 'Tìm tên', 'w1', 'search', this.q, 'gõ không dấu cũng được')}
+        <div class="actions" style="margin-left:auto">
+          <button class="btn" id="cs-nhan" title="Điền các gợi ý chắc chắn (khác dấu, hoa/thường, lớp gõ thừa chữ…) vào các dòng đang hiện – chưa lưu. Gợi ý 'gần giống' cô bấm từng dòng.">✓ Nhận các gợi ý chắc chắn</button>
+          <button class="btn primary" id="cs-luu"${nSua ? '' : ' disabled'}>💾 Lưu ${nSua ? nSua + ' thay đổi' : 'thay đổi'}</button>
+          ${nSua ? '<button class="btn" id="cs-huy">Bỏ thay đổi chưa lưu</button>' : ''}
+        </div>
+        <div class="fcount">${tong ? 'Đang hiện ' + Math.min(tong, 400) + '/' + tong + ' dòng' + (tong > 400 ? ' – lọc theo lớp để xem hết' : '') : ''}</div>
+      </div>`;
+    const bang = hien.length ? `<div class="card block"><div class="tbl-wrap" style="max-height:640px"><table class="t" id="cs-bang"><thead><tr>
+        <th>Lớp đã gõ</th><th>Tên học sinh đã gõ</th><th class="n">Lượt</th><th>Lỗi phát hiện</th><th>Lớp đúng</th><th>Họ và tên đúng</th><th class="c">Ẩn</th><th>Gợi ý</th></tr></thead><tbody>
+      ${hien.map(x => {
+        const v = x.sua || x.ht;
+        const ttPill = { can: '<span class="pill p-bad">Cần xem</span>', goiy: '<span class="pill p-warn">Có gợi ý</span>', xong: '<span class="pill p-good">Đã sửa</span>', an: '<span class="pill p-mute">Đang ẩn</span>', ok: '' }[x.tt];
+        const gyTxt = x.gy.an ? 'Ẩn (lượt thử)' : (x.gy.lop ? x.gy.lop + ' · ' : '') + (x.gy.ten || '');
+        const coGY = x.tt === 'goiy' || (x.tt === 'can' && x.gy.lop);
+        return `<tr data-k="${esc(x.R.key)}"${x.sua ? ' style="background:#fffbea"' : ''}>
+          <td class="nowrap"><b>${esc(x.R.lopRaw)}</b></td>
+          <td>${Object.keys(x.R.ten).map(t => `<div>${esc(t)}${x.R.ten[t] > 1 ? ` <small style="color:var(--ink3)">×${x.R.ten[t]}</small>` : ''}</div>`).join('')}</td>
+          <td class="n">${x.R.n}</td>
+          <td>${x.loi.map(l => `<span class="pill ${l[1]}" style="margin:1px">${esc(l[0])}</span>`).join(' ')}</td>
+          <td><select class="cs-l" style="border:1.5px solid var(--line2);border-radius:8px;padding:5px;max-width:110px">${optLop(v.lop)}</select></td>
+          <td><input class="cs-t" list="dl-${esc(v.lop || 'x')}" value="${esc(v.ten || '')}" style="border:1.5px solid var(--line2);border-radius:8px;padding:6px 8px;width:210px"></td>
+          <td class="c"><input type="checkbox" class="cs-a"${v.an ? ' checked' : ''}></td>
+          <td style="min-width:200px">${ttPill} ${coGY ? `<a class="lnk cs-g" title="Bấm để điền gợi ý">→ ${esc(gyTxt)}</a>${x.gy.tin < 1 ? ' <span class="pill p-warn">cần xác nhận</span>' : ''}` : ''}${(x.tt === 'can' || x.tt === 'goiy') ? ` · <a class="lnk cs-giu" title="Tên và lớp đang ghi là đúng – không cần sửa">Giữ nguyên</a>` : ''}<div style="font-size:12px;color:var(--ink3)">${esc(x.gy.ly || '')}</div></td></tr>`;
+      }).join('')}
+      </tbody></table></div>
+      ${dsLopCo.map(l => `<datalist id="dl-${esc(l)}">${((Q.luu.danhsach || {})[l] || []).map(t => `<option value="${esc(t)}">`).join('')}</datalist>`).join('')}</div>`
+      : `<div class="card block"><div class="empty">${this.loc === 'can' ? 'Không còn tên nào cần xử lý 🎉' : 'Không có dòng phù hợp.'}</div></div>`;
+    // danh sách lớp + gộp lớp hàng loạt
+    const lopDS = (lopChon && lopChon !== '__sai') ? lopChon : (chuan[0] || '');
+    const roster = (Q.luu.danhsach || {})[lopDS] || [];
+    const gopLop = (Q.luu.gopten || {}).__lop || {};
+    const lopSai = {}; tatCa.forEach(R => { if (!laLopChuan(R.lopRaw) && !laLuotThu(this.tenNhieu(R))) (lopSai[R.lopRaw] = lopSai[R.lopRaw] || { n: 0, ten: {} }).n += R.n, lopSai[R.lopRaw].ten[hienTen(this.tenNhieu(R))] = 1; });
+    const duoi = `<div class="grid g2 block">
+      <div class="card"><h3>Danh sách lớp ${esc(lopDS)}</h3><div class="cap">Dán từ Excel/Word – mỗi dòng 1 em (có số thứ tự cũng được). ${roster.length ? 'Đang có ' + roster.length + ' em.' : 'Chưa có danh sách.'} Có danh sách thì trang biết em nào chưa làm bài và tự khớp tên gõ sai.</div>
+        <div class="form-row">${oChon('cs-dslop', 'Lớp', 'w1', dsLopCo.map(c => [c, 'Lớp ' + c]), lopDS)}<label class="fld w1"><span>Thêm lớp</span><div class="row-pair"><input id="cs-moi" placeholder="VD: 4A2" style="width:90px"><button class="btn sm" id="cs-them">Thêm</button></div></label></div>
+        <textarea class="edit" id="cs-ds" style="min-height:240px" placeholder="1. Nguyễn Văn An&#10;2. Trần Thị Bình&#10;…">${esc(roster.join('\n'))}</textarea>
+        <div class="actions" style="margin-top:10px"><button class="btn primary" id="cs-luuds">Lưu danh sách</button><button class="btn" id="cs-taods" title="Lấy các tên đã chuẩn hoá của lớp này điền vào ô (chưa lưu)">Tạo từ tên đã chuẩn hoá</button>${roster.length ? '<button class="btn danger" id="cs-xoads">Xoá danh sách</button>' : ''}</div></div>
+      <div class="card"><h3>Gộp cả lớp gõ sai (${Object.keys(lopSai).length})</h3><div class="cap">Gộp mọi em gõ cùng một lớp sai vào lớp đúng một lần (VD "888", "4A1GV" → 4A1). Muốn sửa riêng từng em thì dùng bảng phía trên.</div>
+        <div class="tbl-wrap" style="max-height:300px"><table class="t"><thead><tr><th>Lớp đã gõ</th><th class="n">Lượt</th><th>Học sinh</th><th>Gộp vào</th></tr></thead><tbody>
+        ${Object.keys(lopSai).sort().map(l => `<tr><td><b>${esc(l)}</b></td><td class="n">${lopSai[l].n}</td><td>${esc(Object.keys(lopSai[l].ten).slice(0, 3).join(', '))}${Object.keys(lopSai[l].ten).length > 3 ? '…' : ''}</td><td><select data-lop="${esc(l)}" style="border:1.5px solid var(--line2);border-radius:8px;padding:5px"><option value="">– Giữ nguyên –</option><option value="__an"${gopLop[l] === '__an' ? ' selected' : ''}>Lượt thử – ẩn</option>${chuan.map(x => `<option value="${esc(x)}"${gopLop[l] === x ? ' selected' : ''}>Lớp ${esc(x)}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="4" class="empty">Không có lớp gõ sai 👍</td></tr>'}
+        </tbody></table></div>${Object.keys(lopSai).length ? '<div class="actions" style="margin-top:10px"><button class="btn primary" id="cs-goplop">Lưu gộp lớp</button></div>' : ''}</div></div>`;
     return {
-      title: 'Danh sách lớp & gộp tên', sub: 'Biết em nào chưa làm bài; gộp tên, gộp lớp học sinh gõ khác nhau', top: top + html + lopLaHTML, blocks: [], noExport: true,
-      bind: () => {
-        $('#d-lop').onchange = e => { this.lop = e.target.value; veLai(); };
-        $('#d-them').onclick = () => { const l = chuanLop($('#d-moi').value); if (l && l !== '?') { Q.luu.danhsach[l] = Q.luu.danhsach[l] || []; this.lop = l; veLai(); } };
-        $('#d-luu').onclick = async () => {
-          const ten = $('#d-ds').value.split(/\r?\n/).map(x => x.replace(/^\s*\d+[.)\-\s]*/, '').replace(/\t.*$/, '').trim()).filter(x => /\p{L}/u.test(x));
-          await luuDuLieu('danhsach', lop, ten.length ? ten : null); dungDuLieu(); veLai();
+      title: 'Chuẩn hoá tên & lớp', sub: 'Sửa tên, lớp học sinh gõ sai một lần – áp cho mọi báo cáo trên web', top: top + bang + duoi, blocks: [], noExport: true,
+      bind() {
+        const veLaiGiu = () => { const y = window.scrollY; veLai(); window.scrollTo(0, y); };
+        $('#cs-lop').onchange = e => { self.lop = e.target.value; veLai(); };
+        $('#cs-loc').onchange = e => { self.loc = e.target.value; veLai(); };
+        let t; $('#cs-q').oninput = e => { self.q = e.target.value; clearTimeout(t); t = setTimeout(() => { veLai(); const el = $('#cs-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 350); };
+        const ghi = tr => {
+          const k = tr.dataset.k, x = self._rows.find(r => r.R.key === k);
+          const v = { lop: $('.cs-l', tr).value, ten: $('.cs-t', tr).value.trim().replace(/\s+/g, ' '), an: $('.cs-a', tr).checked };
+          if (!v.an && v.lop === x.ht.lop && v.ten === x.ht.ten && !x.ht.an) delete self.sua[k]; else self.sua[k] = v;
+          tr.style.background = self.sua[k] ? '#fffbea' : '';
+          const b = $('#cs-luu'), n = Object.keys(self.sua).length; b.disabled = !n; b.textContent = '💾 Lưu ' + (n ? n + ' thay đổi' : 'thay đổi');
         };
-        const x = $('#d-xoa'); if (x) x.onclick = async () => { if (confirm('Xoá danh sách lớp ' + lop + '?')) { await luuDuLieu('danhsach', lop, null); dungDuLieu(); veLai(); } };
-        const gp = $('#d-gop'); if (gp) gp.onclick = async () => {
-          const gop = Object.assign({}, (Q.luu.gopten || {})[lop] || {}), an = ((Q.luu.an || {})[lop] || []).slice();
-          $$('select[data-sk]').forEach(sel => {
-            const sk = sel.dataset.sk; if (!sel.value) return;
-            if (sel.value === '__an') { (Q.students[sk] ? Q.students[sk].att : []).forEach(a => { if (an.indexOf(a.id) < 0) an.push(a.id); }); }
-            else Object.keys(Q.students[sk].tenDem).forEach(t => { gop[lop + '|' + chuanTen(t)] = sel.value; });
-          });
-          // gộp nối tiếp: A→B, B→C ⇒ A→C
-          Object.keys(gop).forEach(k => { let v = gop[k], n = 0; while (gop[v] && n++ < 10) v = gop[v]; gop[k] = v; if (k === v) delete gop[k]; });
-          await luuDuLieu('gopten', lop, Object.keys(gop).length ? gop : null);
-          if (an.length) await luuDuLieu('an', lop, an);
-          dungDuLieu(); veLai();
+        $$('#cs-bang tbody tr').forEach(tr => {
+          $('.cs-l', tr).onchange = () => { $('.cs-t', tr).setAttribute('list', 'dl-' + $('.cs-l', tr).value); ghi(tr); };
+          $('.cs-t', tr).oninput = () => ghi(tr);
+          $('.cs-t', tr).onblur = () => { const i = $('.cs-t', tr); if (i.value && i.value === i.value.toLowerCase()) { i.value = hienTen(i.value); ghi(tr); } };
+          $('.cs-a', tr).onchange = () => ghi(tr);
+          const g = $('.cs-g', tr); if (g) g.onclick = () => nhanGoiY(tr);
+          const gi = $('.cs-giu', tr); if (gi) gi.onclick = () => {
+            const x = self._rows.find(r => r.R.key === tr.dataset.k), lop = $('.cs-l', tr).value;
+            if (!lop) return toast('Cô chọn lớp đúng trước');
+            self.sua[tr.dataset.k] = { lop: lop, ten: $('.cs-t', tr).value.trim() || x.ht.ten, an: false, giu: true };
+            tr.style.background = '#fffbea'; const b = $('#cs-luu'), n = Object.keys(self.sua).length; b.disabled = !n; b.textContent = '💾 Lưu ' + n + ' thay đổi';
+          };
+        });
+        function nhanGoiY(tr) {
+          const x = self._rows.find(r => r.R.key === tr.dataset.k);
+          if (x.gy.an) $('.cs-a', tr).checked = true;
+          else { if (x.gy.lop) $('.cs-l', tr).value = x.gy.lop; if (x.gy.ten) $('.cs-t', tr).value = x.gy.ten; $('.cs-a', tr).checked = false; }
+          ghi(tr);
+        }
+        $('#cs-nhan').onclick = () => {
+          let n = 0, m = 0;
+          $$('#cs-bang tbody tr').forEach(tr => { if (!$('.cs-g', tr)) return; const x = self._rows.find(r => r.R.key === tr.dataset.k); if (x.gy.tin >= 1) { nhanGoiY(tr); n++; } else m++; });
+          toast(n ? 'Đã điền ' + n + ' gợi ý chắc chắn – xem lại rồi bấm Lưu' + (m ? '. Còn ' + m + ' gợi ý "gần giống" cô bấm từng dòng' : '') : (m ? 'Còn ' + m + ' gợi ý "gần giống" – cô bấm từng dòng để xác nhận' : 'Không có gợi ý nào'), 5000);
         };
-        const gl = $('#d-goplop'); if (gl) gl.onclick = async () => {
+        const h = $('#cs-huy'); if (h) h.onclick = () => { self.sua = {}; veLaiGiu(); };
+        $('#cs-luu').onclick = async () => {
+          const theoLop = {};
+          for (const k of Object.keys(self.sua)) {
+            const v = self.sua[k], R = Q.raw[k]; if (!R) continue;
+            if (!v.an && (!v.lop || !v.ten)) { toast('Dòng "' + Object.keys(R.ten)[0] + '" thiếu lớp hoặc họ tên đúng'); return; }
+            const b = theoLop[R.lopRaw] = theoLop[R.lopRaw] || Object.assign({}, (Q.luu.gopten || {})[R.lopRaw] || {});
+            b[k] = v.an ? '__an' : v.lop + '|' + hienTen(v.ten);
+          }
+          const nut = $('#cs-luu'); nut.disabled = true; nut.textContent = 'Đang lưu…';
+          try { for (const l of Object.keys(theoLop)) await luuDuLieu('gopten', l, theoLop[l]); self.sua = {}; dungDuLieu(); veLaiGiu(); toast('Đã lưu – mọi báo cáo dùng tên, lớp mới'); }
+          catch (e) { nut.disabled = false; nut.textContent = '💾 Lưu thay đổi'; }
+        };
+        // danh sách lớp
+        $('#cs-dslop').onchange = e => { self.lop = e.target.value; veLai(); };
+        $('#cs-them').onclick = () => { const l = chuanLop($('#cs-moi').value); if (laLopChuan(l)) { Q.luu.danhsach[l] = Q.luu.danhsach[l] || []; self.lop = l; veLai(); } else toast('Lớp phải có dạng 4A1, 5B, 12A2…'); };
+        $('#cs-taods').onclick = () => {
+          const ten = Object.values(Q.students).filter(s => s.lop === lopDS && s.att.length).map(s => s.ten).sort(soSanhTen);
+          const con = rows.filter(x => (x.tt === 'can' || x.tt === 'goiy') && (x.gy.lop === lopDS || x.ht.lop === lopDS)).length;
+          $('#cs-ds').value = ten.map((t, i) => (i + 1) + '. ' + t).join('\n');
+          toast(con ? 'Lưu ý: lớp ' + lopDS + ' còn ' + con + ' tên chưa xử lý ở bảng trên – nên nhận gợi ý / sửa trước rồi mới tạo danh sách, kẻo có tên trùng.' : 'Đã điền ' + ten.length + ' em – xem lại, xoá em không thuộc lớp rồi bấm Lưu danh sách', 7000);
+        };
+        $('#cs-luuds').onclick = async () => {
+          const ten = $('#cs-ds').value.split(/\r?\n/).map(x => x.replace(/^\s*\d+[.)\-\s]*/, '').replace(/\t.*$/, '').trim()).filter(x => /\p{L}/u.test(x)).map(x => x === x.toLowerCase() || x === x.toUpperCase() ? hienTen(x) : x.replace(/\s+/g, ' '));
+          await luuDuLieu('danhsach', lopDS, ten.length ? ten : null); dungDuLieu(); veLaiGiu();
+        };
+        const xd = $('#cs-xoads'); if (xd) xd.onclick = async () => { if (confirm('Xoá danh sách lớp ' + lopDS + '?')) { await luuDuLieu('danhsach', lopDS, null); dungDuLieu(); veLaiGiu(); } };
+        const gl = $('#cs-goplop'); if (gl) gl.onclick = async () => {
           const m = Object.assign({}, (Q.luu.gopten || {}).__lop || {});
           $$('select[data-lop]').forEach(sel => { if (sel.value) m[sel.dataset.lop] = sel.value; else delete m[sel.dataset.lop]; });
-          await luuDuLieu('gopten', '__lop', Object.keys(m).length ? m : null); dungDuLieu(); veLai();
+          await luuDuLieu('gopten', '__lop', Object.keys(m).length ? m : null); dungDuLieu(); veLaiGiu();
         };
-        const bg = $('#d-bogop'); if (bg) bg.onclick = async () => { await luuDuLieu('gopten', lop, null); dungDuLieu(); veLai(); };
-        const ba = $('#d-boan'); if (ba) ba.onclick = async () => { await luuDuLieu('an', lop, null); dungDuLieu(); veLai(); };
       }
     };
   }

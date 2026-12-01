@@ -22,9 +22,14 @@ const khongDau = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').r
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // ---------- chuẩn hoá tên / lớp ----------
-function chuanTen(s) {   // khoá so khớp: thường, bỏ biểu tượng, bỏ số (tên "Nam 2" = làm lại), gọn khoảng trắng
-  return String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+// Bỏ dấu kiểu cũ / kiểu mới coi là một: hòa = hoà, thủy = thuỷ, khỏe = khoẻ
+const DAU_KIEU = [['òa', 'oà'], ['óa', 'oá'], ['ỏa', 'oả'], ['õa', 'oã'], ['ọa', 'oạ'], ['òe', 'oè'], ['óe', 'oé'], ['ỏe', 'oẻ'], ['õe', 'oẽ'], ['ọe', 'oẹ'],
+  ['ùy', 'uỳ'], ['úy', 'uý'], ['ủy', 'uỷ'], ['ũy', 'uỹ'], ['ụy', 'uỵ']];
+function chuanDau(t) { DAU_KIEU.forEach(p => { if (t.indexOf(p[0]) >= 0) t = t.split(p[0]).join(p[1]); }); return t; }
+function chuanTen(s) {   // khoá so khớp: thường, bỏ biểu tượng, bỏ số (tên "Nam 2" = làm lại), gọn khoảng trắng, đồng bộ kiểu bỏ dấu
+  return chuanDau(String(s || '').normalize('NFC').toLowerCase()).replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
+function coDau(s) { return /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(String(s).normalize('NFC')); }
 function hienTen(s) {    // hiển thị: Viết Hoa Đầu Mỗi Chữ, bỏ biểu tượng
   const t = String(s || '').normalize('NFC').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/\s+\d+$/, '');
   return t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
@@ -95,6 +100,7 @@ function dungDuLieu() {
   const an = new Set(Object.keys(Q.luu.an || {}).reduce((a, k) => a.concat(Q.luu.an[k] || []), []));
   const gop = {}; Object.keys(Q.luu.gopten || {}).forEach(k => { if (k !== '__lop') Object.assign(gop, Q.luu.gopten[k] || {}); });
   const gopLop = (Q.luu.gopten || {}).__lop || {};
+  const raw = {};   // mỗi cặp (lớp gõ, tên gõ) đã chuẩn hoá khoá → 1 dòng ở màn Chuẩn hoá
   const att = [], lessons = {}, students = {};
   Q.sets.forEach((s, si) => {
     s.color = SERIES[si % SERIES.length];
@@ -106,20 +112,31 @@ function dungDuLieu() {
     }).sort((a, b) => a.stt - b.stt || a.thuTu - b.thuTu);
     d.luot.forEach(r => {
       const L = lessons[s.ma + '|' + r[3]]; if (!L) return;
-      let lop = chuanLop(r[1]), anLop = false;
-      if (gopLop[lop] === '__an') anLop = true; else if (gopLop[lop]) lop = gopLop[lop];
-      let sk = lop + '|' + chuanTen(r[2]);
-      if (gop[sk]) sk = gop[sk];
+      const lopRaw = chuanLop(r[1]), rawKey = lopRaw + '|' + chuanTen(r[2]);
+      let lop = lopRaw, anLop = false, tenSua = null;
+      const m = gop[rawKey];
+      if (m === '__an') anLop = true;
+      else if (m) { const i = m.indexOf('|'); lop = m.slice(0, i); tenSua = m.slice(i + 1); }
+      else if (gopLop[lopRaw] === '__an') anLop = true;
+      else if (gopLop[lopRaw]) lop = gopLop[lopRaw];
+      let sk = lop + '|' + chuanTen(tenSua || r[2]);
+      if (!m && gop[sk] && gop[sk] !== '__an') { const v = gop[sk], i = v.indexOf('|'); lop = v.slice(0, i); if (/[A-ZĐ]/.test(v.slice(i + 1))) tenSua = v.slice(i + 1); sk = lop + '|' + chuanTen(v.slice(i + 1)); }
+      if (tenSua && !/[A-ZĐ]/.test(tenSua)) tenSua = null;   // bản gộp cũ chỉ lưu khoá, không lưu cách viết
+      let R = raw[rawKey]; if (!R) R = raw[rawKey] = { key: rawKey, lopRaw: lopRaw, ten: {}, n: 0, last: null, ids: [], daSua: m != null };
+      R.ten[r[2]] = (R.ten[r[2]] || 0) + 1; R.n++; R.ids.push(r[11]);
+      const tt = r[0] ? new Date(r[0]) : null; if (tt && (!R.last || tt > R.last)) R.last = tt;
       const a = {
         set: s, bo: s.ma, L: L, t: r[0] ? new Date(r[0]) : null, lopGoc: r[1], lop: sk.split('|')[0], tenGoc: r[2], sk: sk,
         diem: Number(r[4]) || 0, dung: r[5], dau: r[6], tong: r[7] || L.n, giay: r[8], nop: r[9] === 1, dalam: r[10], id: r[11], lan: r[12],
-        muc: [r[13], r[14], r[15]], ans: r[16] || '', lopNhap: chuanLop(r[1]), thu: anLop || laLuotThu(r[2]) || an.has(r[11])
+        muc: [r[13], r[14], r[15]], ans: r[16] || '', lopNhap: lopRaw, rawKey: rawKey, tenSua: tenSua, thu: anLop || (!m && laLuotThu(r[2])) || an.has(r[11])
       };
       att.push(a);
+      R.sk = sk; R.thu = a.thu;
       if (a.thu) return;
       let st = students[sk];
       if (!st) st = students[sk] = { sk: sk, lop: a.lop, tenDem: {}, att: [] };
       st.tenDem[a.tenGoc] = (st.tenDem[a.tenGoc] || 0) + 1;
+      if (a.tenSua) st.tenSua = a.tenSua;
       st.att.push(a);
     });
   });
@@ -132,11 +149,11 @@ function dungDuLieu() {
   }));
   Object.values(students).forEach(st => {
     const best = Object.keys(st.tenDem).sort((a, b) => st.tenDem[b] - st.tenDem[a])[0];
-    st.ten = st.tenChuan || hienTen(best || st.sk.split('|')[1]);
+    st.ten = st.tenChuan || st.tenSua || hienTen(best || st.sk.split('|')[1]);
     st.att.sort((a, b) => (a.t || 0) - (b.t || 0));
   });
   att.forEach(a => { a.ten = students[a.sk] ? students[a.sk].ten : hienTen(a.tenGoc); });
-  Q.att = att; Q.lessons = lessons; Q.students = students;
+  Q.att = att; Q.lessons = lessons; Q.students = students; Q.raw = raw;
   Q.classes = Array.from(new Set(Object.values(students).map(s => s.lop))).sort((a, b) => (laLopChuan(b) - laLopChuan(a)) || soSanhLop(a, b));
 }
 function soSanhLop(a, b) { return a.localeCompare(b, 'vi', { numeric: true }); }
