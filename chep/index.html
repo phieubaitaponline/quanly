@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sao chép link – Phiếu bài tập Online</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f4f2fb;color:#1f1b2e}
+  .the{width:100%;max-width:460px;background:#fff;border-radius:18px;padding:22px 20px;box-shadow:0 6px 24px rgba(60,40,140,.12)}
+  .nhan{font-size:13px;font-weight:700;letter-spacing:.04em;color:#6b4ee6;text-transform:uppercase;margin:0 0 6px}
+  h1{font-size:19px;line-height:1.35;margin:0 0 16px}
+  .link{width:100%;font:15px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:12px;border:1.5px solid #d9d3f3;border-radius:12px;
+    background:#faf9ff;color:#3a3357;word-break:break-all;resize:none}
+  .nut{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;
+    font-size:17px;font-weight:700;cursor:pointer;text-decoration:none}
+  .chep{background:#6b4ee6;color:#fff}
+  .chep.xong{background:#1e8e4e}
+  .mo{background:#efeaff;color:#4b32b8}
+  .goi{font-size:14px;color:#5b5670;margin:14px 0 0;text-align:center;min-height:20px}
+  .loi{color:#b3261e}
+</style>
+</head>
+<body>
+<div class="the">
+  <p class="nhan">Phiếu bài tập Online</p>
+  <h1 id="ten">Link phiếu bài tập</h1>
+  <textarea class="link" id="link" rows="3" readonly></textarea>
+  <button class="nut chep" id="chep" type="button">📋 Sao chép link</button>
+  <a class="nut mo" id="mo" href="#" rel="noopener">▶ Mở Phiếu bài tập</a>
+  <p class="goi" id="goi">Bấm "Sao chép link" rồi dán vào nhóm Zalo / Messenger của lớp.</p>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var u = q.get('u') || '', t = q.get('t') || '';
+  var hop = document.getElementById('link'), nut = document.getElementById('chep'), goi = document.getElementById('goi'), mo = document.getElementById('mo');
+  // chỉ nhận link phiếu của Phiếu bài tập Online
+  if (!/^https:\/\/phieubaitaponline\.github\.io\//.test(u)) {
+    hop.value = ''; nut.disabled = true; mo.style.display = 'none';
+    goi.textContent = 'Link không hợp lệ. Vui lòng mở lại từ file báo cáo.'; goi.className = 'goi loi';
+    return;
+  }
+  if (t) { document.getElementById('ten').textContent = t; document.title = 'Sao chép link – ' + t; }
+  hop.value = u; mo.href = u;
+  function daChep() {
+    nut.textContent = '✓ Đã sao chép'; nut.classList.add('xong');
+    goi.textContent = 'Đã chép link. Mở Zalo / Messenger và dán vào nhóm lớp.'; goi.className = 'goi';
+    setTimeout(function () { nut.textContent = '📋 Sao chép link'; nut.classList.remove('xong'); }, 2500);
+  }
+  function chepCu() {
+    hop.focus(); hop.select(); hop.setSelectionRange(0, u.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+    if (ok) daChep(); else { goi.textContent = 'Máy chưa cho chép tự động: giữ ngón tay vào ô link ở trên → chọn "Sao chép".'; goi.className = 'goi loi'; }
+  }
+  nut.addEventListener('click', function () {
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(u).then(daChep, chepCu);
+    else chepCu();
+  });
+})();
+</script>
+</body>
+</html>
