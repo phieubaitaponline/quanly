@@ -29,7 +29,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
-const BAN = '1.3';
+const BAN = '1.4';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -481,4 +481,104 @@ function soSanhBai(a, b, thuTu) {
 function khoaDe(t) {
   const m = t.match(/_(GK1|CK1|GK2|CK2|CN)/i);
   return m ? KY_DE[m[1].toUpperCase()] : 0;
+}
+
+// ======================= NÚT "MỞ PHIẾU BÀI TẬP" + "SAO CHÉP LINK" Ở TRANG "LINK BÀI TẬP" (bản 1.4, 01/12/2026) =======================
+// Chèn 2 cột ngay sau cột link: "Làm bài" = HYPERLINK(link;"▶ Mở Phiếu bài tập"), "Gửi cho lớp" = HYPERLINK(trang chép link;"📋 Sao chép link").
+// Cột link chữ giữ nguyên (là nguồn) nhưng ẨN. Tìm cột theo CHỮ tiêu đề (3 kiểu trang Link). Chạy lại nhiều lần không sao:
+// file đã có nút thì chỉ điền nút cho dòng link mới thêm. caiNutLink: chạy ngay + hẹn chạy lại mỗi đêm (2–3 giờ sáng).
+const TRANG_CHEP = 'https://phieubaitaponline.github.io/quanly/chep/';
+function caiNutLink() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'themNutLink') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('themNutLink').timeBased().everyDays(1).atHour(2).create();
+  themNutLink();
+}
+
+function themNutLink(chiFile) {
+  if (typeof chiFile !== 'string') chiFile = '';                  // trình kích hoạt truyền vào đối tượng sự kiện
+  const bo = docBang(fileCauHinh(false).getSheetByName(TAB_BO));
+  const daXem = {}, kq = [];
+  bo.forEach(r => {
+    const id = String(r[5] || '').trim();
+    if (!id || daXem[id] || String(r[6]).toUpperCase() === 'FALSE' || (chiFile && id !== chiFile)) return;
+    daXem[id] = 1;
+    if (Object.keys(daXem).length > 1) Utilities.sleep(2000);    // ~3 lượt đọc/file, hạn mức 60/phút dùng chung với trang web
+    try { kq.push(r[1] + ': ' + nutLinkMotFile(id)); } catch (err) { kq.push(r[1] + ': LỖI ' + err); }
+  });
+  Logger.log(kq.join('\n'));
+  return kq;
+}
+
+function cotChu(c) { let s = ''; c++; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; }
+
+function nutLinkMotFile(id) {
+  const meta = Sheets.Spreadsheets.get(id, { fields: 'properties(locale),sheets(properties(sheetId,title,gridProperties(rowCount)))' });
+  const sp = meta.sheets.map(s => s.properties).find(p => nfc(p.title) === 'Link bài tập');
+  if (!sp) return 'không có trang Link bài tập';
+  const ten = "'" + sp.title.replace(/'/g, "''") + "'";
+  const g = Sheets.Spreadsheets.get(id, { ranges: [ten + '!A1:Z' + Math.min(sp.gridProperties.rowCount || 1000, 1000)], includeGridData: true,
+    fields: 'sheets(data(rowData(values(formattedValue,hyperlink,userEnteredValue)),columnMetadata(pixelSize)))' }).sheets[0].data[0];
+  const rows = (g.rowData || []).map(r => r.values || []);
+  const o = (r, c) => (rows[r] && rows[r][c]) || {};
+  const txt = (r, c) => nfc(o(r, c).formattedValue || '').trim();
+  let hd = -1;
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const h = rows[i].map((v, c) => txt(i, c));
+    if (h.some(x => /^Link/i.test(x)) && h.some(x => /^(Trang kết quả|Tên bài)/i.test(x))) { hd = i; break; }
+  }
+  if (hd < 0) return 'không thấy dòng tiêu đề';
+  const h = rows[hd].map((v, c) => txt(hd, c));
+  const cL = h.findIndex(x => /^Link/i.test(x)), cT = h.findIndex(x => /^Tên bài/i.test(x));
+  const daCo = h.indexOf('Làm bài') === cL + 1;
+  // các dòng có link
+  const ds = [];
+  for (let r = hd + 1; r < rows.length; r++) {
+    const v = o(r, cL), f = String(v.formattedValue || '').trim();
+    const u = /^https?:\/\//.test(f) ? f : (v.hyperlink && /^https?:\/\//.test(v.hyperlink) ? v.hyperlink : '');
+    if (!u) continue;
+    if (daCo && ((o(r, cL + 1).userEnteredValue || {}).formulaValue)) continue;   // đã có nút
+    ds.push([r, u, f !== u]);
+  }
+  if (daCo && !ds.length) return 'đã có nút, không có dòng mới';
+  const sid = sp.sheetId, yc = [];
+  if (!daCo) {
+    yc.push({ insertDimension: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 1, endIndex: cL + 3 }, inheritFromBefore: true } });
+    yc.push({ updateCells: { start: { sheetId: sid, rowIndex: hd, columnIndex: cL + 1 }, rows: [{ values: [{ userEnteredValue: { stringValue: 'Làm bài' } }, { userEnteredValue: { stringValue: 'Gửi cho lớp' } }] }], fields: 'userEnteredValue' } });
+    yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 1, endIndex: cL + 2 }, properties: { pixelSize: 185 }, fields: 'pixelSize' } });
+    yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL + 2, endIndex: cL + 3 }, properties: { pixelSize: 165 }, fields: 'pixelSize' } });
+    yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cL, endIndex: cL + 1 }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } });
+    const rongTen = cT >= 0 && g.columnMetadata && g.columnMetadata[cT] ? g.columnMetadata[cT].pixelSize : 0;
+    if (rongTen > 420) yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: cT, endIndex: cT + 1 }, properties: { pixelSize: 360 }, fields: 'pixelSize' } });
+  }
+  const sep = /^vi/i.test((meta.properties || {}).locale || '') ? ';' : ',';
+  const L = cotChu(cL), T = cT >= 0 ? cotChu(cT) : '';
+  const congThuc = (r, s) => [
+    '=IF(' + L + r + '="";"";HYPERLINK(' + L + r + ';"▶ Mở Phiếu bài tập"))',
+    '=IF(' + L + r + '="";"";HYPERLINK("' + TRANG_CHEP + '?u="&ENCODEURL(' + L + r + ')&"&t="&ENCODEURL(' + (T ? T + r : '""') + ');"📋 Sao chép link"))'
+  ].map(x => s === ';' ? x : x.replace(/;/g, s));
+  const nut = (f, nen, chu) => ({ userEnteredValue: { formulaValue: f }, userEnteredFormat: { backgroundColorStyle: { rgbColor: nen }, horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', wrapStrategy: 'CLIP',
+    textFormat: { fontSize: 11, bold: true, underline: false, foregroundColorStyle: { rgbColor: chu } } } });
+  const TRUONG = 'userEnteredValue,userEnteredFormat.backgroundColorStyle,userEnteredFormat.horizontalAlignment,userEnteredFormat.verticalAlignment,userEnteredFormat.wrapStrategy,userEnteredFormat.textFormat';
+  const ghiNut = s => ds.map(d => {
+    const f = congThuc(d[0] + 1, s);
+    return { updateCells: { start: { sheetId: sid, rowIndex: d[0], columnIndex: cL + 1 }, rows: [{ values: [
+      nut(f[0], { red: 0.42, green: 0.306, blue: 0.902 }, { red: 1, green: 1, blue: 1 }),
+      nut(f[1], { red: 0.937, green: 0.918, blue: 1 }, { red: 0.294, green: 0.196, blue: 0.722 })] }], fields: TRUONG } };
+  });
+  ds.forEach(d => {
+    if (d[2]) yc.push({ updateCells: { start: { sheetId: sid, rowIndex: d[0], columnIndex: cL }, rows: [{ values: [{ userEnteredValue: { stringValue: d[1] } }] }], fields: 'userEnteredValue' } });
+    yc.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'ROWS', startIndex: d[0], endIndex: d[0] + 1 }, properties: { pixelSize: 32 }, fields: 'pixelSize' } });
+  });
+  Sheets.Spreadsheets.batchUpdate({ requests: yc.concat(ghiNut(sep)) }, id);
+  // kiểm 1 ô: công thức lỗi (khác dấu ngăn theo vùng) → ghi lại bằng dấu kia
+  if (ds.length) {
+    const o1 = cotChu(cL + 1) + (ds[0][0] + 1);
+    const v = ((Sheets.Spreadsheets.Values.get(id, ten + '!' + o1).values || [['']])[0] || [''])[0];
+    if (String(v).charAt(0) === '#' || String(v) === '') {
+      Sheets.Spreadsheets.batchUpdate({ requests: ghiNut(sep === ';' ? ',' : ';') }, id);
+      return (daCo ? 'thêm nút ' : 'tạo nút ') + ds.length + ' dòng (đổi dấu ngăn công thức)';
+    }
+  }
+  const la = ds.filter(d => !/^https:\/\/(phieubaitaponline\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(d[1])).length;   // trang chép link chỉ nhận 2 kiểu này
+  return (daCo ? 'thêm nút ' : 'tạo nút ') + ds.length + ' dòng' + (ds.some(d => d[2]) ? ' (sửa ' + ds.filter(d => d[2]).length + ' ô link về dạng chữ)' : '') + (la ? ' – ' + la + ' link tên miền lạ' : '');
 }
