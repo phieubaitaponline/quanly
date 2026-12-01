@@ -582,6 +582,6 @@ function nutLinkMotFile(id) {
       return (daCo ? 'thêm nút ' : 'tạo nút ') + ds.length + ' dòng (đổi dấu ngăn công thức)';
     }
   }
-  const la = ds.filter(d => !/^https:\/\/(phieubaitaponline\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(d[1])).length;   // trang chép link chỉ nhận 2 kiểu này
+  const la = ds.filter(d => !/^https:\/\/((phieubaitaponline|toan5online)\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(d[1])).length;   // trang chép link chỉ nhận 2 kiểu này
   return (daCo ? 'thêm nút ' : 'tạo nút ') + ds.length + ' dòng' + (ds.some(d => d[2]) ? ' (sửa ' + ds.filter(d => d[2]).length + ' ô link về dạng chữ)' : '') + (la ? ' – ' + la + ' link tên miền lạ' : '');
 }
