@@ -90,19 +90,27 @@ function formGiao() {
 VIEWS.danhsach = {
   ten: 'Danh sách lớp & gộp tên', ic: '📋',
   render() {
-    const lops = Array.from(new Set(Q.classes.concat(Object.keys(Q.luu.danhsach || {})))).sort(soSanhLop);
+    const lops = Array.from(new Set(Q.classes.filter(laLopChuan).concat(Object.keys(Q.luu.danhsach || {})))).sort(soSanhLop);
+    // lớp học sinh gõ chưa đúng mẫu (VD 888, 4A32, 1A4GV…)
+    const lopLa = {}; Q.att.forEach(a => { const l = a.lopNhap; if (laLuotThu(a.tenGoc)) return; if (laLopChuan(l) && !((Q.luu.gopten || {}).__lop || {})[l]) return; (lopLa[l] = lopLa[l] || { n: 0, ten: {} }).n++; lopLa[l].ten[hienTen(a.tenGoc)] = 1; });
+    const daGopLop = (Q.luu.gopten || {}).__lop || {};
+    const lopLaHTML = Object.keys(lopLa).length ? `<div class="card block"><h3>Lớp học sinh gõ chưa đúng (${Object.keys(lopLa).length})</h3><div class="cap">Chọn lớp đúng để gộp kết quả, hoặc "Lượt thử – ẩn". Lớp đúng phải có dạng 4A1, 5B, 12A2…</div>
+      <div class="tbl-wrap" style="max-height:320px"><table class="t"><thead><tr><th>Lớp đã gõ</th><th class="n">Lượt</th><th>Học sinh</th><th>Gộp vào lớp</th></tr></thead><tbody>
+      ${Object.keys(lopLa).sort().map(l => `<tr><td><b>${esc(l)}</b></td><td class="n">${lopLa[l].n}</td><td>${esc(Object.keys(lopLa[l].ten).slice(0, 4).join(', '))}${Object.keys(lopLa[l].ten).length > 4 ? '…' : ''}</td><td><select data-lop="${esc(l)}" style="border:1.5px solid var(--line2);border-radius:8px;padding:5px"><option value="">– Giữ nguyên –</option><option value="__an"${daGopLop[l] === '__an' ? ' selected' : ''}>Lượt thử – ẩn</option>${lops.map(x => `<option value="${esc(x)}"${daGopLop[l] === x || (!daGopLop[l] && l.indexOf(x) === 0 && laLopChuan(x)) ? ' selected' : ''}>Lớp ${esc(x)}</option>`).join('')}</select></td></tr>`).join('')}
+      </tbody></table></div><div class="actions" style="margin-top:10px"><button class="btn primary" id="d-goplop">Lưu gộp lớp</button></div></div>` : '';
     if (!this.lop || lops.indexOf(this.lop) < 0) this.lop = Q.f.lop && lops.indexOf(Q.f.lop) >= 0 ? Q.f.lop : lops[0] || '';
     const lop = this.lop, roster = (Q.luu.danhsach || {})[lop] || [];
     const hs = hsCuaLop(lop);
-    const lech = hs.filter(s => !s.coTrongDS && s.att.length);
+    let lech = hs.filter(s => !s.coTrongDS && s.att.length);
     const dich = roster.length ? roster.map(t => [lop + '|' + chuanTen(t), t]) : hs.filter(s => s.att.length).map(s => [s.sk, s.ten]);
     const goiY = s => { let best = null, bd = 0; dich.forEach(d => { if (d[0] === s.sk) return; const v = giongNhau(chuanTen(s.ten), d[0].split('|')[1]); if (v > bd) { bd = v; best = d[0]; } }); return bd >= 0.72 ? best : ''; };
+    if (!roster.length) lech = lech.filter(s => goiY(s));   // chưa có danh sách lớp: chỉ hiện các tên nghi trùng
     const top = `<div class="filters">${oChon('d-lop', 'Lớp', 'w1', lops.map(l => [l, 'Lớp ' + l]), lop)}<label class="fld w1"><span>Thêm lớp mới</span><div class="row-pair"><input id="d-moi" placeholder="VD: 4A2" style="width:90px"><button class="btn sm" id="d-them">Thêm</button></div></label></div>`;
     const html = `<div class="grid g2 block">
       <div class="card"><h3>Danh sách lớp ${esc(lop)}</h3><div class="cap">Dán từ Excel/Word – mỗi dòng 1 em (có số thứ tự cũng được). ${roster.length ? 'Đang có ' + roster.length + ' em.' : 'Chưa có danh sách.'}</div>
         <textarea class="edit" id="d-ds" style="min-height:300px" placeholder="1. Nguyễn Văn An&#10;2. Trần Thị Bình&#10;…">${esc(roster.join('\n'))}</textarea>
         <div class="actions" style="margin-top:10px"><button class="btn primary" id="d-luu">Lưu danh sách</button>${roster.length ? '<button class="btn danger" id="d-xoa">Xoá danh sách</button>' : ''}</div></div>
-      <div class="card"><h3>Tên viết khác nhau cần gộp (${lech.length})</h3><div class="cap">${roster.length ? 'Các tên học sinh tự gõ chưa khớp danh sách lớp. Chọn em đúng để gộp kết quả; chọn "Lượt thử – ẩn" để bỏ khỏi báo cáo.' : 'Chưa có danh sách lớp: có thể gộp 2 cách viết của cùng 1 em vào nhau. Dán danh sách lớp để làm chính xác hơn.'}</div>
+      <div class="card"><h3>Tên viết khác nhau cần gộp (${lech.length})</h3><div class="cap">${roster.length ? 'Các tên học sinh tự gõ chưa khớp danh sách lớp. Chọn em đúng để gộp kết quả; chọn "Lượt thử – ẩn" để bỏ khỏi báo cáo.' : 'Chưa có danh sách lớp: chỉ hiện các tên nghi là cùng 1 em (viết gần giống nhau). Dán danh sách lớp để làm chính xác hơn.'}</div>
         <div class="tbl-wrap" style="max-height:360px"><table class="t"><thead><tr><th>Tên học sinh đã gõ</th><th class="n">Lượt</th><th>Gộp vào</th></tr></thead><tbody>
         ${lech.map(s => { const g = goiY(s); return `<tr><td>${esc(Object.keys(s.tenDem).join(' / '))}</td><td class="n">${s.att.length}</td><td><select data-sk="${esc(s.sk)}" style="max-width:220px;border:1.5px solid var(--line2);border-radius:8px;padding:5px"><option value="">– Giữ nguyên –</option><option value="__an">Lượt thử – ẩn</option>${dich.filter(d => d[0] !== s.sk).map(d => `<option value="${esc(d[0])}"${d[0] === g ? ' selected' : ''}>${esc(d[1])}${d[0] === g ? ' (gợi ý)' : ''}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="3" class="empty">Không có tên nào lệch 👍</td></tr>'}
         </tbody></table></div>
@@ -111,7 +119,7 @@ VIEWS.danhsach = {
         ${((Q.luu.an || {})[lop] || []).length ? `<div class="cap">Đã ẩn ${Q.luu.an[lop].length} lượt thử · <a class="lnk" id="d-boan">Hiện lại</a></div>` : ''}
       </div></div>`;
     return {
-      title: 'Danh sách lớp & gộp tên', sub: 'Biết em nào chưa làm bài; gộp tên học sinh gõ khác nhau', top: top + html, blocks: [], noExport: true,
+      title: 'Danh sách lớp & gộp tên', sub: 'Biết em nào chưa làm bài; gộp tên, gộp lớp học sinh gõ khác nhau', top: top + html + lopLaHTML, blocks: [], noExport: true,
       bind: () => {
         $('#d-lop').onchange = e => { this.lop = e.target.value; veLai(); };
         $('#d-them').onclick = () => { const l = chuanLop($('#d-moi').value); if (l && l !== '?') { Q.luu.danhsach[l] = Q.luu.danhsach[l] || []; this.lop = l; veLai(); } };
@@ -132,6 +140,11 @@ VIEWS.danhsach = {
           await luuDuLieu('gopten', lop, Object.keys(gop).length ? gop : null);
           if (an.length) await luuDuLieu('an', lop, an);
           dungDuLieu(); veLai();
+        };
+        const gl = $('#d-goplop'); if (gl) gl.onclick = async () => {
+          const m = Object.assign({}, (Q.luu.gopten || {}).__lop || {});
+          $$('select[data-lop]').forEach(sel => { if (sel.value) m[sel.dataset.lop] = sel.value; else delete m[sel.dataset.lop]; });
+          await luuDuLieu('gopten', '__lop', Object.keys(m).length ? m : null); dungDuLieu(); veLai();
         };
         const bg = $('#d-bogop'); if (bg) bg.onclick = async () => { await luuDuLieu('gopten', lop, null); dungDuLieu(); veLai(); };
         const ba = $('#d-boan'); if (ba) ba.onclick = async () => { await luuDuLieu('an', lop, null); dungDuLieu(); veLai(); };

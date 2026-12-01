@@ -30,9 +30,10 @@ function hienTen(s) {    // hiển thị: Viết Hoa Đầu Mỗi Chữ, bỏ bi
   return t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 }
 function chuanLop(s) {
-  let t = String(s || '').normalize('NFC').toUpperCase().replace(/^\s*L[ỚO]P\s*/u, '').replace(/[\s.\-_]/g, '');
+  let t = String(s || '').normalize('NFC').toUpperCase().replace(/^\s*(VD|VÍ DỤ)\s*:?\s*/u, '').replace(/^\s*L[ỚO]P\s*/u, '').replace(/[\s.\-_:]/g, '');
   return t || '?';
 }
+function laLopChuan(l) { const m = String(l).match(/^(\d{1,2})[A-Z]{1,2}\d{0,2}$/); return !!m && +m[1] >= 1 && +m[1] <= 12; }
 function laLuotThu(ten) {
   const t = chuanTen(ten);
   return !t || t.length < 2 || /^(test|thu|thử|kiểm tra|kiem tra|abc|aaa|a|b)( |$)/.test(t) || /kiểm tra báo cáo/.test(t);
@@ -92,7 +93,8 @@ async function taiTatCa(moi) {
 
 function dungDuLieu() {
   const an = new Set(Object.keys(Q.luu.an || {}).reduce((a, k) => a.concat(Q.luu.an[k] || []), []));
-  const gop = {}; Object.keys(Q.luu.gopten || {}).forEach(k => Object.assign(gop, Q.luu.gopten[k] || {}));
+  const gop = {}; Object.keys(Q.luu.gopten || {}).forEach(k => { if (k !== '__lop') Object.assign(gop, Q.luu.gopten[k] || {}); });
+  const gopLop = (Q.luu.gopten || {}).__lop || {};
   const att = [], lessons = {}, students = {};
   Q.sets.forEach((s, si) => {
     s.color = SERIES[si % SERIES.length];
@@ -104,13 +106,14 @@ function dungDuLieu() {
     }).sort((a, b) => a.stt - b.stt || a.thuTu - b.thuTu);
     d.luot.forEach(r => {
       const L = lessons[s.ma + '|' + r[3]]; if (!L) return;
-      const lop = chuanLop(r[1]);
+      let lop = chuanLop(r[1]), anLop = false;
+      if (gopLop[lop] === '__an') anLop = true; else if (gopLop[lop]) lop = gopLop[lop];
       let sk = lop + '|' + chuanTen(r[2]);
       if (gop[sk]) sk = gop[sk];
       const a = {
         set: s, bo: s.ma, L: L, t: r[0] ? new Date(r[0]) : null, lopGoc: r[1], lop: sk.split('|')[0], tenGoc: r[2], sk: sk,
         diem: Number(r[4]) || 0, dung: r[5], dau: r[6], tong: r[7] || L.n, giay: r[8], nop: r[9] === 1, dalam: r[10], id: r[11], lan: r[12],
-        muc: [r[13], r[14], r[15]], ans: r[16] || '', thu: laLuotThu(r[2]) || an.has(r[11])
+        muc: [r[13], r[14], r[15]], ans: r[16] || '', lopNhap: chuanLop(r[1]), thu: anLop || laLuotThu(r[2]) || an.has(r[11])
       };
       att.push(a);
       if (a.thu) return;
@@ -134,7 +137,7 @@ function dungDuLieu() {
   });
   att.forEach(a => { a.ten = students[a.sk] ? students[a.sk].ten : hienTen(a.tenGoc); });
   Q.att = att; Q.lessons = lessons; Q.students = students;
-  Q.classes = Array.from(new Set(Object.values(students).map(s => s.lop))).sort(soSanhLop);
+  Q.classes = Array.from(new Set(Object.values(students).map(s => s.lop))).sort((a, b) => (laLopChuan(b) - laLopChuan(a)) || soSanhLop(a, b));
 }
 function soSanhLop(a, b) { return a.localeCompare(b, 'vi', { numeric: true }); }
 function catTenBai(t, mon) {
