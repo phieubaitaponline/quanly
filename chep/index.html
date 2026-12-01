@@ -37,8 +37,8 @@
   var q = new URLSearchParams(location.search);
   var u = q.get('u') || '', t = q.get('t') || '';
   var hop = document.getElementById('link'), nut = document.getElementById('chep'), goi = document.getElementById('goi'), mo = document.getElementById('mo');
-  // chỉ nhận link phiếu của Phiếu bài tập Online (GitHub Pages của tổ chức, Cloudflare Pages *.pages.dev)
-  if (!/^https:\/\/(phieubaitaponline\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(u)) {
+  // chỉ nhận link phiếu của Phiếu bài tập Online (GitHub Pages phieubaitaponline + toan5online cũ của cô Quyên, Cloudflare Pages *.pages.dev của cô Hà)
+  if (!/^https:\/\/((phieubaitaponline|toan5online)\.github\.io\/|[a-z0-9-]+\.pages\.dev(\/|$))/i.test(u)) {
     hop.value = ''; nut.disabled = true; mo.style.display = 'none';
     goi.textContent = 'Link không hợp lệ. Vui lòng mở lại từ file báo cáo.'; goi.className = 'goi loi';
     return;
@@ -46,7 +46,7 @@
   // môn – lớp suy từ link: …/dungthu/toan1-ck1de1/ → "Toán 1"
   var MON = { toan: 'Toán', tiengviet: 'Tiếng Việt', tienganh: 'Tiếng Anh', nguvan: 'Ngữ văn', khtn: 'Khoa học tự nhiên', vatli: 'Vật lí',
     hoahoc: 'Hoá học', sinhhoc: 'Sinh học', khoahoc: 'Khoa học', lsdl: 'Lịch sử và Địa lí', tinhoc: 'Tin học', congnghe: 'Công nghệ' };
-  var m = u.match(/\/([a-z]+)(\d+)-[^\/]*\/?$/i) || u.match(/^https:\/\/([a-z]+)(\d+)-[a-z0-9-]*\.pages\.dev/i), mon = m && MON[m[1].toLowerCase()] ? MON[m[1].toLowerCase()] + ' ' + m[2] : '';
+  var m = u.match(/\/([a-z]+)(\d+)-[^\/]*\/?$/i) || u.match(/^https:\/\/([a-z]+)(\d+)-[a-z0-9-]*\.pages\.dev/i) || u.match(/^https:\/\/([a-z]+)(\d+)online\.github\.io/i), mon = m && MON[m[1].toLowerCase()] ? MON[m[1].toLowerCase()] + ' ' + m[2] : '';
   var tieuDe = mon && t.indexOf(mon) !== 0 ? mon + (t ? ' – ' + t : '') : (t || mon);
   if (tieuDe) { document.getElementById('ten').textContent = tieuDe; document.title = 'Sao chép link – ' + tieuDe; }
   hop.value = u; mo.href = u;
