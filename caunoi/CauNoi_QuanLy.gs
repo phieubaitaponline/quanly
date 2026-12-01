@@ -24,6 +24,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
+const BAN = '1.1';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -111,7 +112,7 @@ function docBang(sh) {
 // POST {act:'luu', gv, k, loai, khoa, du_lieu}         → lưu (du_lieu = null: xoá)
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (!p.act) return out({ ok: true, message: 'Cầu nối dữ liệu trang quản lý – bản 1.0 – đang chạy.' });
+  if (!p.act) return out({ ok: true, message: 'Cầu nối dữ liệu trang quản lý – bản ' + BAN + ' – đang chạy.' });
   try {
     const gv = kiemTra(p.gv, p.k);
     if (!gv) { Utilities.sleep(800); return out({ ok: false, loi: 'Mã quản lý chưa đúng.' }); }
@@ -203,29 +204,38 @@ function ghiNhatKy(ma, viec, ghiChu) {
 // luot: [thời điểm "yyyy-MM-ddTHH:mm:ss", lớp, họ tên, tab bài, điểm, số đúng, đúng lần 1, tổng câu, giây, đã nộp 1/0,
 //        số câu đã làm, mã lượt, lần làm, NB, TH, VD, chuỗi kết quả từng câu (1 đúng ngay · 2 đúng lần 2 · 0 sai · - chưa làm)]
 function docBo(b, moi) {
-  const cache = CacheService.getScriptCache(), key = 'bo1_' + b.file;
+  const cache = CacheService.getScriptCache(), key = 'bo11_' + b.file;
   if (!moi) { const c = layCache(cache, key); if (c) return c; }
   const ss = SpreadsheetApp.openById(b.file);
-  const tabs = ss.getSheets().map(s => s.getName());
+  // Tên trang có thể gõ bằng kiểu mã Unicode khác (dựng sẵn / tổ hợp) → so theo NFC, gọi theo tên gốc
+  const tenGoc = {}; ss.getSheets().forEach(s => { tenGoc[nfc(s.getName())] = s.getName(); });
+  const tabs = Object.keys(tenGoc);
   const baiTabs = tabs.filter(t => KHONG_PHAI_BAI.indexOf(t) < 0);
   const can = ['Tổng hợp', 'Link bài tập'].filter(t => tabs.indexOf(t) >= 0).concat(baiTabs);
-  const v = docNhieuTrang(ss, b.file, can);
+  const v = docNhieuTrang(ss, b.file, can.map(t => tenGoc[t]));   // kết quả theo tên NFC
 
-  // danh sách bài theo trang "Link bài tập" (dòng 5 trở đi: STT, Môn–Lớp, Loại, Tên, Link, Trang kết quả)
+  // danh sách bài theo trang "Link bài tập" – tìm dòng tiêu đề theo chữ (file mới: STT, Môn – Lớp, Loại, Tên bài / đề, Link làm bài,
+  // Trang kết quả trong file; file cũ (cô Hà, cô Quyên): Bài, Tên bài, Link gửi học sinh, Trang kết quả trong Sheet, Trạng thái)
   const bai = [], viTri = {};
-  (v['Link bài tập'] || []).slice(4).forEach(r => {
-    const tab = String(r[5] || '').trim();
-    if (!tab || viTri[tab] != null) return;
-    viTri[tab] = bai.length;
-    bai.push([tab, String(r[3] || ''), String(r[2] || ''), String(r[4] || ''), Number(r[0]) || bai.length + 1, 0, 0, 0, 0]);
-  });
+  const lk = v['Link bài tập'] || [];
+  let hd = -1; for (let i = 0; i < Math.min(lk.length, 10); i++) { const r = (lk[i] || []).map(nfc); if (r.some(x => /^Link/i.test(x)) && r.some(x => /^Trang kết quả/i.test(x))) { hd = i; break; } }
+  if (hd >= 0) {
+    const h = lk[hd].map(nfc), cot = re => h.findIndex(x => re.test(x));
+    const cStt = cot(/^(STT|Bài)$/i), cTen = cot(/^Tên bài/i), cLoai = cot(/^Loại/i), cLink = cot(/^Link/i), cTab = cot(/^Trang kết quả/i);
+    lk.slice(hd + 1).forEach(r => {
+      const tab = nfc(r[cTab] || '').trim();
+      if (!tab || viTri[tab] != null) return;
+      viTri[tab] = bai.length;
+      bai.push([tab, String(cTen >= 0 ? r[cTen] || '' : ''), String(cLoai >= 0 ? r[cLoai] || '' : ''), String(cLink >= 0 ? r[cLink] || '' : ''), Number(cStt >= 0 ? r[cStt] : 0) || bai.length + 1, 0, 0, 0, 0]);
+    });
+  }
 
   // trang từng bài: kết quả từng câu + 3 mức
   const chiTiet = {};
   baiTabs.forEach(t => {
     const rows = v[t] || [];
     if (rows.length < 1) return;
-    const h = rows[0].map(String);
+    const h = rows[0].map(x => nfc(x));
     const c1 = h.indexOf('C1');
     if (c1 < 0) return;
     let n = 0; while (h[c1 + n] === 'C' + (n + 1)) n++;
@@ -256,7 +266,7 @@ function docBo(b, moi) {
     const x = bai[viTri[tab]];
     if (!x[1] && r[4]) x[1] = String(r[4]);
     luot.push([ngay(r[0]), String(r[1] || ''), String(r[2] || ''), tab, so(r[5]), so(r[6]), so(r[7]), so(r[8]), giay(r[9]),
-      String(r[10] || 'Đã nộp') === 'Đang làm' ? 0 : 1, so(r[11]), id, so(r[13]) || 1,
+      nfc(r[10] || 'Đã nộp') === 'Đang làm' ? 0 : 1, so(r[11]), id, so(r[13]) || 1,
       ct ? ct.muc[0] : '', ct ? ct.muc[1] : '', ct ? ct.muc[2] : '', ct ? ct.ans : '']);
   });
   // Lượt chỉ còn ở trang bài mà không có ở Tổng hợp = lượt thử đã bị xoá khỏi Tổng hợp → bỏ qua (Tổng hợp là chuẩn).
@@ -282,7 +292,7 @@ function docNhieuTrang(ss, fileId, tabs) {
           const rg = (vr.valueRange && vr.valueRange.range) || (vr.dataFilters && vr.dataFilters[0] && vr.dataFilters[0].a1Range) || '';
           let ten = rg.replace(/![^!]*$/, '');
           if (/^'.*'$/.test(ten)) ten = ten.slice(1, -1).replace(/''/g, "'");
-          kq[phan.indexOf(ten) >= 0 ? ten : phan[j]] = (vr.valueRange && vr.valueRange.values) || [];
+          kq[nfc(phan.indexOf(ten) >= 0 ? ten : phan[j])] = (vr.valueRange && vr.valueRange.values) || [];
         });
       }
       return kq;
@@ -290,10 +300,12 @@ function docNhieuTrang(ss, fileId, tabs) {
   } catch (err) { Logger.log('Sheets API lỗi, đọc từng trang: ' + err); }
   tabs.forEach(t => {
     const sh = ss.getSheetByName(t);
-    kq[t] = sh && sh.getLastRow() ? sh.getRange(1, 1, sh.getLastRow(), Math.max(1, sh.getLastColumn())).getDisplayValues() : [];
+    kq[nfc(t)] = sh && sh.getLastRow() ? sh.getRange(1, 1, sh.getLastRow(), Math.max(1, sh.getLastColumn())).getDisplayValues() : [];
   });
   return kq;
 }
+
+function nfc(t) { return String(t || '').normalize('NFC'); }
 
 // ---------- tiện ích đọc số / giờ ----------
 function so(x) {
@@ -318,7 +330,8 @@ function ngay(x) {   // "15/11/2026 15:37:16" → "2026-11-15T15:37:16"
 }
 function maCau(x) {
   const s = String(x == null ? '' : x).trim();
-  return s === 'Đ' ? '1' : s === 'Đ2' ? '2' : s === 'S' ? '0' : '-';
+  const t = s.normalize('NFC');
+  return t === 'Đ' ? '1' : t === 'Đ2' ? '2' : t === 'S' ? '0' : '-';
 }
 
 // ---------- cache chia mảnh (giới hạn 100 KB / khoá) ----------
