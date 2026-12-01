@@ -24,7 +24,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
-const BAN = '1.1';
+const BAN = '1.2';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -218,12 +218,12 @@ function docBo(b, moi) {
   // Trang kết quả trong file; file cũ (cô Hà, cô Quyên): Bài, Tên bài, Link gửi học sinh, Trang kết quả trong Sheet, Trạng thái)
   const bai = [], viTri = {};
   const lk = v['Link bài tập'] || [];
-  let hd = -1; for (let i = 0; i < Math.min(lk.length, 10); i++) { const r = (lk[i] || []).map(nfc); if (r.some(x => /^Link/i.test(x)) && r.some(x => /^Trang kết quả/i.test(x))) { hd = i; break; } }
+  let hd = -1; for (let i = 0; i < Math.min(lk.length, 10); i++) { const r = (lk[i] || []).map(nfc); if (r.some(x => /^Link/i.test(x)) && r.some(x => /^(Trang kết quả|Tên bài)/i.test(x))) { hd = i; break; } }
   if (hd >= 0) {
     const h = lk[hd].map(nfc), cot = re => h.findIndex(x => re.test(x));
     const cStt = cot(/^(STT|Bài)$/i), cTen = cot(/^Tên bài/i), cLoai = cot(/^Loại/i), cLink = cot(/^Link/i), cTab = cot(/^Trang kết quả/i);
     lk.slice(hd + 1).forEach(r => {
-      const tab = nfc(r[cTab] || '').trim();
+      const tab = cTab >= 0 ? nfc(r[cTab] || '').trim() : tabTuLink(cLink >= 0 ? r[cLink] : '');
       if (!tab || viTri[tab] != null) return;
       viTri[tab] = bai.length;
       bai.push([tab, String(cTen >= 0 ? r[cTen] || '' : ''), String(cLoai >= 0 ? r[cLoai] || '' : ''), String(cLink >= 0 ? r[cLink] || '' : ''), Number(cStt >= 0 ? r[cStt] : 0) || bai.length + 1, 0, 0, 0, 0]);
@@ -305,6 +305,15 @@ function docNhieuTrang(ss, fileId, tabs) {
   return kq;
 }
 
+// "…/hoangthithuong/toan3-bai01/" → "Toan3_Bai01"; "…/toan4-gk1de1-k7m2qx/" → "Toan4_GK1De1" (file thiếu cột "Trang kết quả")
+function tabTuLink(link) {
+  const m = String(link || '').match(/\/([a-z]+)(\d+)-([a-z0-9]+?)(?:-[a-z0-9]{6})?\/?$/i);
+  if (!m) return '';
+  const MON = { toan: 'Toan', tiengviet: 'TiengViet', tienganh: 'TiengAnh', nguvan: 'NguVan', sinhhoc: 'SinhHoc', khtn: 'KHTN', vatli: 'VatLi', hoahoc: 'HoaHoc', khoahoc: 'KhoaHoc', lsdl: 'LSDL' };
+  const mon = MON[m[1].toLowerCase()] || (m[1].charAt(0).toUpperCase() + m[1].slice(1));
+  const sau = m[3].replace(/^bai/i, 'Bai').replace(/^unit/i, 'Unit').replace(/^(gk1|ck1|gk2|cn)de(\d+)$/i, (x, a, b) => a.toUpperCase() + 'De' + b);
+  return mon + m[2] + '_' + sau;
+}
 function nfc(t) { return String(t || '').normalize('NFC'); }
 
 // ---------- tiện ích đọc số / giờ ----------
