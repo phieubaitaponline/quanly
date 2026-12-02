@@ -59,24 +59,51 @@ function chiaTrang(el, PH) {
 async function xuatPDF() {
   if (!Q.report || !Q.report.blocks.length) return toast('Màn hình này chưa có gì để xuất');
   toast('Đang tạo PDF…', 4000);
-  await taiScript('vendor/html2pdf.min.js');
+  await taiScript('vendor/html2pdf.min.js'); await taiScript('vendor/html2canvas.min.js');
   const t = tieuDeBC(), ngang = !!Q.report.ngang;
   const W = ngang ? 1060 : 740, PH = ngang ? W * (210 - 22) / (297 - 18) : W * (297 - 22) / (210 - 18);
   const el = document.createElement('div'); el.className = 'print-root'; el.style.width = W + 'px';
   el.innerHTML = `<div data-pg="u"><h1>${esc(t.ten)}</h1><div class="psub">${esc(t.phu)}</div></div>` + Q.report.blocks.map(b => pdfKhoi(b, ngang)).join('');
   const wrap = document.createElement('div'); wrap.className = 'print-wrap'; wrap.appendChild(el); document.body.appendChild(wrap);
+  // html2canvas chỉ vẽ được phần nằm trong khung trang → đặt bản in ở góc trên trái, phía sau, che bằng lớp "Đang tạo PDF…"
+  wrap.style.cssText = 'position:absolute;left:0;top:0;z-index:-1';
+  const che = document.createElement('div');
+  che.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f4f2fb;display:flex;align-items:center;justify-content:center;font:600 18px system-ui;color:#4b32b8';
+  che.textContent = 'Đang tạo PDF…'; document.body.appendChild(che);
   await new Promise(r => setTimeout(r, 50));
-  chiaTrang(el, PH - 2);
+  const cuon = window.scrollY; window.scrollTo(0, 0);
+  const P = PH - 2;                    // chiều cao 1 trang (px CSS) – dùng CHUNG cho ngắt trang và cắt ảnh, không lệch dần
+  chiaTrang(el, P);
+  // Vẽ từng cụm vài trang rồi ghép (01/12/2026): vẽ cả tài liệu một lần thì quá giới hạn khung vẽ của trình duyệt
+  // (vd. phiếu nhận xét 46 trang ≈ 80 000 px) → mọi trang TRẮNG TINH. Mỗi cụm ≤ 5 trang (≤ ~11 triệu điểm ảnh, an toàn cả iPhone).
   try {
-    await html2pdf().set({
-      margin: [10, 9, 12, 9], filename: tenTep('pdf'), image: { type: 'jpeg', quality: 0.85 },
-      html2canvas: { scale: 1.7, useCORS: true, backgroundColor: '#ffffff' },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: ngang ? 'landscape' : 'portrait' },
-      pagebreak: { mode: [] }
-    }).from(el).save();
-    toast('Đã tải PDF');
+    const SC = 1.7, MG = [10, 9, 12, 9], KHO = ngang ? [297, 210] : [210, 297];
+    const rongMm = KHO[0] - MG[1] - MG[3];
+    const H = Math.ceil(el.scrollHeight), soTrang = Math.max(1, Math.ceil((H - 2) / P)), CUM = 5;
+    let pdf = null;
+    for (let c = 0; c < soTrang; c += CUM) {
+      const nTr = Math.min(CUM, soTrang - c), cao = Math.ceil(Math.min(nTr * P, H - c * P));
+      // vẽ đúng vùng [c*P, c*P + cao) của bản in, đúng bố cục đã ngắt trang (html2canvas cắt theo x/y/width/height)
+      const r0 = el.getBoundingClientRect();
+      const cv = await html2canvas(el, { scale: SC, useCORS: true, backgroundColor: '#ffffff', logging: false,
+        x: r0.left + window.scrollX, y: r0.top + window.scrollY + c * P, width: W, height: cao, scrollX: 0, scrollY: 0,
+        windowWidth: Math.max(document.documentElement.clientWidth, W + 40), windowHeight: Math.max(window.innerHeight, 900) });
+      if (!pdf) pdf = await html2pdf().set({ jsPDF: { unit: 'mm', format: 'a4', orientation: ngang ? 'landscape' : 'portrait' } }).from('<div></div>').toPdf().get('pdf');
+      const k = cv.height / cao;          // tỉ lệ thật (html2pdf có thể vẽ trong khung rộng khác W)
+      const pxTrang = Math.round(P * k), wMm = rongMm * (cv.width / k) / W;
+      for (let i = 0; i < nTr; i++) {
+        const y0 = i * pxTrang, hh = Math.min(pxTrang, cv.height - y0); if (hh <= 2) continue;
+        const t = document.createElement('canvas'); t.width = cv.width; t.height = hh;
+        const g = t.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, t.width, hh); g.drawImage(cv, 0, y0, cv.width, hh, 0, 0, cv.width, hh);
+        if (c + i > 0) pdf.addPage('a4', ngang ? 'l' : 'p');
+        pdf.addImage(t.toDataURL('image/jpeg', 0.85), 'JPEG', MG[1], MG[0], wMm, (hh / k) * rongMm / W);
+      }
+      che.textContent = 'Đang tạo PDF… ' + Math.min(c + CUM, soTrang) + '/' + soTrang + ' trang';
+    }
+    pdf.save(tenTep('pdf'));
+    toast('Đã tải PDF (' + soTrang + ' trang)');
   } catch (e) { toast('Lỗi tạo PDF: ' + e.message, 5000); }
-  wrap.remove();
+  wrap.remove(); che.remove(); window.scrollTo(0, cuon);
 }
 
 // ---------- Word ----------
