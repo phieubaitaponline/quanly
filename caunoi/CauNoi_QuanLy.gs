@@ -29,7 +29,7 @@ const HEAD_NK = ['Lúc', 'Mã cô', 'Việc', 'Ghi chú'];
 const KHONG_PHAI_BAI = ['Link bài tập', 'Thống kê', 'Tổng hợp', 'Các lần làm', 'Hàng đợi'];
 const LOAI_LUU = ['danhsach', 'giaobai', 'gopten', 'an', 'nhanxet', 'caidat'];
 const PHUT_CACHE = 10;
-const BAN = '1.6';
+const BAN = '1.7';
 
 // ======================= CÀI ĐẶT =======================
 function setup() {
@@ -213,7 +213,7 @@ function docBo(b, moi) {
   if (!moi) { const c = layCache(cache, key); if (c) return c; }
   const ss = SpreadsheetApp.openById(b.file);
   // Tên trang có thể gõ bằng kiểu mã Unicode khác (dựng sẵn / tổ hợp) → so theo NFC, gọi theo tên gốc
-  const tenGoc = {}; ss.getSheets().forEach(s => { tenGoc[nfc(s.getName())] = s.getName(); });
+  const tenGoc = {}; ss.getSheets().forEach(s => { if (s.getType() === SpreadsheetApp.SheetType.GRID) tenGoc[nfc(s.getName())] = s.getName(); });   // 1.7: bỏ trang chỉ chứa biểu đồ (OBJECT) do cô tự thêm – không có ô, đọc sẽ lỗi cả bộ
   const tabs = Object.keys(tenGoc);
   const baiTabs = tabs.filter(t => KHONG_PHAI_BAI.indexOf(t) < 0);
   const can = ['Tổng hợp', 'Link bài tập'].filter(t => tabs.indexOf(t) >= 0).concat(baiTabs);
