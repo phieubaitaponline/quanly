@@ -3,6 +3,10 @@
 <meta name="robots" content="noindex,nofollow"><title>Quản lý Phiếu bài tập Online</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📒</text></svg>">
 <link rel="stylesheet" href="../app/app.css?v=8">
+<!-- mở từ cổng trung tâm (có #k=): hiện "Đang mở báo cáo…" thay cho ô nhập mã; chỉ hiện lại ô nhập khi mã lỗi -->
+<style>.tu-mo .login>*{display:none}.tu-mo .login::after{content:"Đang mở báo cáo…";font-size:18px;font-weight:700;color:#6B6785}</style>
+<script>(function(){var h=document.documentElement;if(!/k=/.test(location.hash))return;h.classList.add('tu-mo');
+new MutationObserver(function(){var e=document.querySelector('#lg-e');if(e&&e.textContent.trim())h.classList.remove('tu-mo');}).observe(h,{childList:true,subtree:true});})();</script>
 <script>window.GV='nangtamtritue';window.APP_BASE='../app/';</script>
 <script src="../app/cauhinh.js?v=8"></script>
 <script src="../app/vendor/chart.min.js"></script>
