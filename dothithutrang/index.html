@@ -7,4 +7,19 @@
 <script src="../app/cauhinh.js?v=8"></script>
 <script src="../app/vendor/chart.min.js"></script>
 <script src="../app/core.js?v=8"></script><script src="../app/views1.js?v=8"></script><script src="../app/views2.js?v=8"></script><script src="../app/views3.js?v=8"></script><script src="../app/export.js?v=8"></script><script src="../app/app.js?v=8"></script>
+<script>
+/* Riêng trang này (thầy chọn 25/12/2026): tự vào, không hiện ô nhập mã, không ghi nhớ mã, không nút Thoát. Không sửa tệp chung ../app. */
+(function () {
+  var MA = 'mdkk3h', khungCu = veKhung;
+  document.removeEventListener('DOMContentLoaded', khoiDong);
+  veDangNhap = function (loi) {
+    document.body.innerHTML = '<div class="login"><div class="login-box" style="text-align:center"><div class="login-logo" style="margin:0 auto 14px">📒</div><h1>Quản lý Phiếu bài tập Online</h1><p>' +
+      (loi ? 'Chưa mở được dữ liệu, kiểm tra mạng rồi thử lại.' : 'Đang tải…') + '</p>' + (loi ? '<button class="btn primary big" id="thu-lai">Thử lại</button><div class="err">' + esc(loi) + '</div>' : '') + '</div></div>';
+    if (loi) $('#thu-lai').onclick = vao;
+  };
+  veKhung = function () { khungCu(); $('#thoat').remove(); };
+  function vao() { document.title = 'Quản lý Phiếu bài tập Online'; veDangNhap(); dangNhap(MA, false); }
+  document.addEventListener('DOMContentLoaded', vao);
+})();
+</script>
 </head><body></body></html>
